@@ -539,6 +539,9 @@ public class BlameOperation implements IEGitOperation {
 				try {
 					RevisionInformation info = computeRevisions(repository,
 							head, path, monitor);
+					if (info == null) {
+						return Status.OK_STATUS;
+					}
 					Control control = ruler.getControl();
 					Display display = control.getDisplay();
 					display.asyncExec(() -> {
