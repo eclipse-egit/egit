@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <?pde?>
 <!-- generated with https://github.com/eclipse-cbi/targetplatform-dsl -->
-<target name="egit-4.42" sequenceNumber="1794487243">
+<target name="egit-4.42" sequenceNumber="1796079441">
   <locations>
     <location includeMode="slicer" includeAllPlatforms="false" includeSource="true" includeConfigurePhase="true" type="InstallableUnit">
       <unit id="org.eclipse.license.feature.group" version="0.0.0"/>
@@ -17,8 +17,8 @@
       <repository id="swtbot" location="https://download.eclipse.org/technology/swtbot/releases/4.3.0"/>
     </location>
     <location includeMode="slicer" includeAllPlatforms="false" includeSource="true" includeConfigurePhase="true" type="InstallableUnit">
-      <unit id="aQute.libg" version="7.4.0.202608180709"/>
-      <unit id="bndtools.api" version="7.4.0.202608180709"/>
+      <unit id="aQute.libg" version="7.5.0.202611121014"/>
+      <unit id="bndtools.api" version="7.5.0.202611121014"/>
       <unit id="com.ibm.icu" version="79.1.0"/>
       <unit id="com.github.mwiede.jsch" version="2.28.8"/>
       <unit id="com.github.weisj.jsvg" version="2.2.0"/>
@@ -72,14 +72,14 @@
       <unit id="org.apache.lucene.analysis-common" version="10.6.0.v20261030-1000"/>
       <unit id="org.apache.lucene.analysis-smartcn" version="10.6.0.v20261030-1000"/>
       <unit id="org.apache.lucene.core" version="10.6.0.v20261030-1000"/>
-      <unit id="org.commonmark" version="0.32.0"/>
-      <unit id="org.commonmark.ext-gfm-tables" version="0.32.0"/>
+      <unit id="org.commonmark" version="0.33.0"/>
+      <unit id="org.commonmark.ext-gfm-tables" version="0.33.0"/>
       <unit id="org.eclipse.orbit.xml-apis-ext" version="1.0.0.v20240917-0534"/>
       <unit id="org.hamcrest" version="3.0.0"/>
       <unit id="org.hamcrest.source" version="3.0.0"/>
       <unit id="org.junit" version="4.13.2.v20240929-1000"/>
       <unit id="org.junit.source" version="4.13.2.v20240929-1000"/>
-      <unit id="org.mortbay.jasper.mortbay-apache-jsp" version="9.0.119"/>
+      <unit id="org.mortbay.jasper.mortbay-apache-jsp" version="10.1.62"/>
       <unit id="org.objectweb.asm" version="9.11.1"/>
       <unit id="org.objectweb.asm.source" version="9.11.1"/>
       <unit id="org.objectweb.asm.commons" version="9.11.1"/>
