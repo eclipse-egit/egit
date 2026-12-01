@@ -34,6 +34,24 @@
       "parentUuid": "2b24a31a_8a0bec84",
       "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "401092e9_df3d6de4",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-01T13:25:40Z",
+      "side": 1,
+      "message": "But why? Changing the number in the target file directly seems as efficient to me and using the tpd and generating something from it with additional tooling. Change in target: -6, +6 and change in tpd: -5 +5. Seems like a little gain for the additional tooling overhead.",
+      "parentUuid": "cb15ea69_11573f16",
+      "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
