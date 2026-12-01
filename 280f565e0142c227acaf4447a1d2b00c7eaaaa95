@@ -88,6 +88,23 @@
       "parentUuid": "022dde5a_a9e610ee",
       "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "96580bfe_201be6f3",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-01T15:30:33Z",
+      "side": 1,
+      "message": "the build failures are caused by some 500 responses from repo.eclipse.org:\n\n00:17:38  23:17:38 [WARNING] Could not transfer metadata org.osgi:org.osgi.annotation.bundle/maven-metadata.xml from/to eclipse.maven.central.mirror (https://repo.eclipse.org/repository/maven-central/): status code: 500, reason phrase: Server Error (500)",
+      "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
