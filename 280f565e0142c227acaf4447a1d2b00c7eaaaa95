@@ -52,6 +52,24 @@
       "parentUuid": "cb15ea69_11573f16",
       "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "022dde5a_a9e610ee",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-01T14:07:11Z",
+      "side": 1,
+      "message": "When updating JGit dependencies in maven/dependencies.tpd we update them for all target platforms for different Eclipse versions, that\u0027s more efficient than editing each one manually.",
+      "parentUuid": "401092e9_df3d6de4",
+      "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
