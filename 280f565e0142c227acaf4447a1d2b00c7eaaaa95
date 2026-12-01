@@ -16,6 +16,24 @@
       "message": "Do we still need the tpd? Would be nice to only use platform tools. I do not even have whatever tpd uses installed.",
       "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "cb15ea69_11573f16",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-01T13:19:34Z",
+      "side": 1,
+      "message": "I use the CBI target platform generator to generate the target platform files for the supported Eclipse versions\nhttps://github.com/eclipse-cbi/targetplatform-dsl",
+      "parentUuid": "2b24a31a_8a0bec84",
+      "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
