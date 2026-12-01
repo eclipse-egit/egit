@@ -70,6 +70,24 @@
       "parentUuid": "401092e9_df3d6de4",
       "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2341d610_fd272273",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-01T14:09:13Z",
+      "side": 1,
+      "message": "Thanks make sense. Thanks for the clarification. The change looks fine for me but the build is failing.",
+      "parentUuid": "022dde5a_a9e610ee",
+      "revId": "280f565e0142c227acaf4447a1d2b00c7eaaaa95",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
