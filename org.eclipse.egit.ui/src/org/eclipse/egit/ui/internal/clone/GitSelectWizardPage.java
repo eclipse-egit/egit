@@ -129,7 +129,11 @@ public class GitSelectWizardPage extends WizardPage {
 		// expand root node
 		tv.expandToLevel(2);
 		// select the working directory as default
-		tv.setSelection(new StructuredSelection(input.get(0)));
+		if (!input.isEmpty()) {
+			tv.setSelection(new StructuredSelection(input.get(0)));
+		} else {
+			setPageComplete(false);
+		}
 	}
 
 	@Override
@@ -142,7 +146,6 @@ public class GitSelectWizardPage extends WizardPage {
 		SelectionListener sl = new SelectionAdapter() {
 			@Override
 			public void widgetSelected(SelectionEvent e) {
-				tv.getTree().setEnabled(!newProjectWizard.getSelection());
 				if (importExisting.getSelection())
 					wizardSelection = EXISTING_PROJECTS_WIZARD;
 				else if (newProjectWizard.getSelection())
@@ -241,10 +244,13 @@ public class GitSelectWizardPage extends WizardPage {
 						}
 					}
 					tv.setSelection(new StructuredSelection(parentNode));
+				} else {
+					tv.setSelection(new StructuredSelection(input.get(0)));
 				}
 			}
+		} else {
+			setPageComplete(false);
 		}
-		tv.getTree().setEnabled(!newProjectWizard.getSelection());
 		Dialog.applyDialogFont(main);
 		setControl(main);
 
@@ -289,11 +295,6 @@ public class GitSelectWizardPage extends WizardPage {
 		settings.put(PREF_WIZ, getWizardSelection());
 
 		setErrorMessage(null);
-
-		if (newProjectWizard.getSelection()) {
-			setPageComplete(true);
-			return;
-		}
 
 		IStructuredSelection sel = (IStructuredSelection) tv.getSelection();
 		try {
