@@ -5463,6 +5463,21 @@ public class UIText extends NLS {
 	public static String NewRemoteDialog_DialogTitle;
 
 	/** */
+	public static String NewProjectWizardHelper_CannotMoveProjectWarning;
+
+	/** */
+	public static String NewProjectWizardHelper_ConnectErrorTitle;
+
+	/** */
+	public static String NewProjectWizardHelper_DestinationExistsWarning;
+
+	/** */
+	public static String NewProjectWizardHelper_NoLocalLocationWarning;
+
+	/** */
+	public static String NewProjectWizardHelper_OutsideRepositoryWarning;
+
+	/** */
 	public static String NewRemoteDialog_FetchRadio;
 
 	/** */

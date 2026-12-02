@@ -51,7 +51,6 @@ import org.eclipse.ui.IImportWizard;
 import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkingSet;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.actions.NewProjectAction;
 
 /**
  * A wizard which allows to optionally clone a repository and to import projects from a repository.
@@ -198,6 +197,17 @@ public class GitImportWizard extends AbstractGitCloneWizard implements IImportWi
 
 	@Override
 	public boolean performFinish() {
+		if (importWithDirectoriesPage
+				.getWizardSelection() == GitSelectWizardPage.NEW_WIZARD) {
+			Repository repo = getTargetRepository();
+			if (repo == null) {
+				return false;
+			}
+			String path = importWithDirectoriesPage.getPath();
+			File targetDir = path != null ? new File(path) : repo.getWorkTree();
+			return NewProjectWizardHelper.runNewProjectWizard(getShell(),
+					getContainer(), repo, targetDir);
+		}
 		try {
 			getContainer().run(true, true, new IRunnableWithProgress() {
 				@Override
@@ -225,7 +235,9 @@ public class GitImportWizard extends AbstractGitCloneWizard implements IImportWi
 		case GitSelectWizardPage.EXISTING_PROJECTS_WIZARD:
 			return projectsImportPage.isPageComplete();
 		case GitSelectWizardPage.NEW_WIZARD:
-			return true;
+			return getContainer() != null
+					&& getContainer().getCurrentPage() == importWithDirectoriesPage
+					&& importWithDirectoriesPage.isPageComplete();
 		case GitSelectWizardPage.GENERAL_WIZARD:
 			return createGeneralProjectPage.isPageComplete();
 		}
@@ -254,49 +266,6 @@ public class GitImportWizard extends AbstractGitCloneWizard implements IImportWi
 			ProjectUtils.createProjects(projectsToCreate,
 					workingSets.toArray(new IWorkingSet[0]),
 					monitor);
-			break;
-		}
-		case GitSelectWizardPage.NEW_WIZARD: {
-			final File[] repoDir = new File[1];
-			PlatformUI.getWorkbench().getDisplay().syncExec(new Runnable() {
-				@Override
-				public void run() {
-					repoDir[0] = getTargetRepository().getDirectory();
-				}
-			});
-			final List<IProject> previousProjects = Arrays
-					.asList(ResourcesPlugin.getWorkspace().getRoot()
-							.getProjects());
-			PlatformUI.getWorkbench().getDisplay().syncExec(new Runnable() {
-				@Override
-				public void run() {
-					new NewProjectAction(PlatformUI.getWorkbench()
-							.getActiveWorkbenchWindow()).run();
-				}
-			});
-			IWorkspaceRunnable wsr = new IWorkspaceRunnable() {
-				@Override
-				public void run(IProgressMonitor actMonitor)
-						throws CoreException {
-					IProject[] currentProjects = ResourcesPlugin.getWorkspace()
-							.getRoot().getProjects();
-					SubMonitor progress = SubMonitor.convert(actMonitor,
-							currentProjects.length);
-					for (IProject current : currentProjects)
-						if (!previousProjects.contains(current)) {
-							ConnectProviderOperation cpo = new ConnectProviderOperation(
-									current, repoDir[0]);
-							cpo.execute(progress.newChild(1));
-						} else {
-							progress.worked(1);
-						}
-				}
-			};
-			try {
-				ResourcesPlugin.getWorkspace().run(wsr, monitor);
-			} catch (CoreException e) {
-				throw new InvocationTargetException(e);
-			}
 			break;
 		}
 		case GitSelectWizardPage.GENERAL_WIZARD: {
