@@ -18,7 +18,7 @@
   <parent>
     <groupId>org.eclipse.egit</groupId>
     <artifactId>egit-parent</artifactId>
-    <version>8.0.0.202612011533-r</version>
+    <version>8.0.0.202612020050-r</version>
   </parent>
 
   <groupId>org.eclipse.egit.feature</groupId>
