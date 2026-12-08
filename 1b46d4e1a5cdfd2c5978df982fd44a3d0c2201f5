@@ -1,4 +1,22 @@
 {
-  "comments": [],
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7b82b8f0_0a246dc8",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-08T07:54:30Z",
+      "side": 1,
+      "message": "Woo-hoo! First commit as an EGit committer 🎉 🚀\n\nThank you for the review, Matthias :-)",
+      "revId": "1b46d4e1a5cdfd2c5978df982fd44a3d0c2201f5",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ],
   "submitRequirementResults": []
 }
