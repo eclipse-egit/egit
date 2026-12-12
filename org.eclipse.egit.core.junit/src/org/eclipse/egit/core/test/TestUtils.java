@@ -404,11 +404,11 @@ public class TestUtils {
 		Thread.sleep(minWaitTime);
 		IJobManager jobManager = Job.getJobManager();
 		Job[] jobs = jobManager.find(family);
-		while (busy(jobs)) {
+		while (busy(jobs, family)) {
 			Thread.sleep(50);
 			jobs = jobManager.find(family);
 			if (System.currentTimeMillis() - start > maxWaitTime) {
-				if (busy(jobs)) {
+				if (busy(jobs, family)) {
 					System.out.println("Following jobs were still running: "
 							+ getJobNames(jobs));
 				}
@@ -426,10 +426,14 @@ public class TestUtils {
 		return sb.toString();
 	}
 
-	private static boolean busy(Job[] jobs) {
+	private static boolean busy(Job[] jobs, Object family) {
 		for (Job job : jobs) {
 			int state = job.getState();
 			if (state == Job.RUNNING || state == Job.WAITING) {
+				return true;
+			}
+			// Without a family, unrelated jobs may sleep for a long time
+			if (family != null && state == Job.SLEEPING) {
 				return true;
 			}
 		}
