@@ -19,6 +19,7 @@ import static org.junit.Assert.fail;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -574,6 +575,92 @@ public class GitMoveDeleteHookTest {
 			if ("true".equals(System.getProperty("egit.assume_307140_fixed")))
 				throw e;
 		}
+	}
+
+	@Theory
+	public void testReplaceLocationWithWorktreeOutsideRepository(
+			boolean autoStageMoves) throws Exception {
+		configureAutoStageMoves(autoStageMoves);
+		TestProject project = initRepoAboveProject("P/", "P/", false);
+		dotestReplaceLocation(project.getProject(), "Project-1/",
+				new File(workspaceSupplement, "worktree"));
+	}
+
+	@Theory
+	public void testReplaceLocationWithWorktreeInsideRepository(
+			boolean autoStageMoves) throws Exception {
+		configureAutoStageMoves(autoStageMoves);
+		TestProject project = initRepoAboveProject("P/", "P/", false);
+		dotestReplaceLocation(project.getProject(), "Project-1/",
+				new File(repository.getWorkTree(), "worktrees/worktree"));
+	}
+
+	@Theory
+	public void testReplaceLocationOfRootProject(boolean autoStageMoves)
+			throws Exception {
+		configureAutoStageMoves(autoStageMoves);
+		TestProject project = initRepoInsideProjectOutsideWorkspace();
+		dotestReplaceLocation(project.getProject(), "",
+				new File(workspaceSupplement, "worktree"));
+	}
+
+	private void dotestReplaceLocation(IProject project, String pathInRepo,
+			File worktree) throws Exception {
+		IFile file = testUtils.addFileToProject(project, "file.txt", "main");
+		new AddToIndexOperation(new IResource[] { file }).execute(null);
+		File mainLocation = project.getLocation().toFile();
+		File worktreeLocation = new File(worktree, pathInRepo);
+		File worktreeGitDir = createWorktree(project, pathInRepo, worktree);
+		Files.writeString(new File(worktreeLocation, "file.txt").toPath(),
+				"worktree");
+
+		replaceLocation(project, worktreeLocation);
+
+		assertMappedTo(project, worktreeGitDir, worktree);
+		assertEquals("worktree", file.readString());
+
+		replaceLocation(project, mainLocation);
+
+		assertMappedTo(project, repository.getDirectory(),
+				repository.getWorkTree());
+		assertEquals("main", file.readString());
+		DirCache index = repository.readDirCache();
+		assertEquals(1, index.getEntryCount());
+		assertNotNull(index.getEntry(pathInRepo + "file.txt"));
+	}
+
+	private void replaceLocation(IProject project, File location)
+			throws CoreException {
+		IProjectDescription description = project.getDescription();
+		description.setLocation(Path.fromOSString(location.getPath()));
+		project.move(description, IResource.FORCE | IResource.REPLACE, null);
+		assertEquals(location, project.getLocation().toFile());
+	}
+
+	private void assertMappedTo(IProject project, File gitDir, File workTree) {
+		RepositoryMapping mapping = RepositoryMapping.getMapping(project);
+		assertNotNull(mapping);
+		assertEquals(gitDir, mapping.getRepository().getDirectory());
+		assertEquals(workTree, mapping.getRepository().getWorkTree());
+	}
+
+	// Does what "git worktree add" does, which JGit does not support
+	private File createWorktree(IProject project, String pathInRepo,
+			File worktree) throws IOException {
+		File gitDir = new File(repository.getDirectory(), "worktrees/worktree");
+		FileUtils.mkdirs(gitDir);
+		File projectDir = new File(worktree, pathInRepo);
+		FileUtils.mkdirs(projectDir);
+		File dotGit = new File(worktree, Constants.DOT_GIT);
+		Files.writeString(dotGit.toPath(), "gitdir: " + gitDir + '\n');
+		Files.writeString(new File(gitDir, "gitdir").toPath(),
+				dotGit.getPath() + '\n');
+		Files.writeString(new File(gitDir, "commondir").toPath(), "../..\n");
+		Files.writeString(new File(gitDir, Constants.HEAD).toPath(),
+				"ref: refs/heads/worktree\n");
+		Files.copy(project.getFile(".project").getLocation().toPath(),
+				new File(projectDir, ".project").toPath());
+		return gitDir;
 	}
 
 	@Theory
