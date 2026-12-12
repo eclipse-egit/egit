@@ -41,7 +41,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.ui.IWorkingSet;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.actions.NewProjectAction;
 
 /**
  * A wizard used to import existing projects from a {@link Repository}
@@ -121,7 +120,7 @@ public class GitCreateProjectViaWizardWizard extends Wizard {
 		case GitSelectWizardPage.EXISTING_PROJECTS_WIZARD:
 			return myProjectsImportPage.isPageComplete();
 		case GitSelectWizardPage.NEW_WIZARD:
-			return true;
+			return mySelectionPage.isPageComplete();
 		case GitSelectWizardPage.GENERAL_WIZARD:
 			return myCreateGeneralProjectPage.isPageComplete();
 		}
@@ -130,6 +129,14 @@ public class GitCreateProjectViaWizardWizard extends Wizard {
 
 	@Override
 	public boolean performFinish() {
+		if (mySelectionPage
+				.getWizardSelection() == GitSelectWizardPage.NEW_WIZARD) {
+			String path = mySelectionPage.getPath();
+			File targetDir = path != null ? new File(path)
+					: myRepository.getWorkTree();
+			return NewProjectWizardHelper.runNewProjectWizard(getShell(),
+					getContainer(), myRepository, targetDir);
+		}
 		try {
 			getContainer().run(true, true, new IRunnableWithProgress() {
 				@Override
@@ -172,44 +179,6 @@ public class GitCreateProjectViaWizardWizard extends Wizard {
 			ProjectUtils.createProjects(projectsToCreate,
 					workingSets.toArray(new IWorkingSet[0]),
 					monitor);
-			break;
-		}
-		case GitSelectWizardPage.NEW_WIZARD: {
-			final List<IProject> previousProjects = Arrays
-					.asList(ResourcesPlugin.getWorkspace().getRoot()
-							.getProjects());
-			PlatformUI.getWorkbench().getDisplay().syncExec(new Runnable() {
-				@Override
-				public void run() {
-					new NewProjectAction(PlatformUI.getWorkbench()
-							.getActiveWorkbenchWindow()).run();
-				}
-			});
-			IWorkspaceRunnable wsr = new IWorkspaceRunnable() {
-				@Override
-				public void run(IProgressMonitor actMonitor)
-						throws CoreException {
-					IProject[] currentProjects = ResourcesPlugin.getWorkspace()
-							.getRoot().getProjects();
-					SubMonitor progress = SubMonitor.convert(monitor,
-							currentProjects.length);
-					for (IProject current : currentProjects) {
-						if (!previousProjects.contains(current)) {
-							ConnectProviderOperation cpo = new ConnectProviderOperation(
-									current, myRepository.getDirectory());
-							cpo.execute(progress.newChild(1));
-						} else {
-							progress.worked(1);
-						}
-					}
-
-				}
-			};
-			try {
-				ResourcesPlugin.getWorkspace().run(wsr, monitor);
-			} catch (CoreException e) {
-				throw new InvocationTargetException(e);
-			}
 			break;
 		}
 		case GitSelectWizardPage.GENERAL_WIZARD: {
