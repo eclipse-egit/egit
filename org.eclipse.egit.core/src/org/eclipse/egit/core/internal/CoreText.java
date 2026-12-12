@@ -601,6 +601,9 @@ public class CoreText extends NLS {
 	public static String SquashCommitsOperation_squashing;
 
 	/** */
+	public static String SwitchWorktreeOperation_failed;
+
+	/** */
 	public static String SubmoduleUpdateOperation_updating;
 
 	/** */

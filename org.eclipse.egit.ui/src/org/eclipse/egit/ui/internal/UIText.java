@@ -6707,6 +6707,27 @@ public class UIText extends NLS {
 	/** */
 	public static String CloseProjectsOutsideRepositoryCommand_confirmMessageMultiple;
 
+	/** */
+	public static String SwitchWorktreeCommand_dialogTitle;
+
+	/** */
+	public static String SwitchWorktreeCommand_dialogMessage;
+
+	/** */
+	public static String SwitchWorktreeCommand_discardButton;
+
+	/** */
+	public static String SwitchWorktreeCommand_discardMessage;
+
+	/** */
+	public static String SwitchWorktreeCommand_jobTitle;
+
+	/** */
+	public static String SwitchWorktreeCommand_failed;
+
+	/** */
+	public static String SwitchWorktreeCommand_skippedMessage;
+
 	static {
 		initializeMessages(BUNDLE_NAME, UIText.class);
 	}
