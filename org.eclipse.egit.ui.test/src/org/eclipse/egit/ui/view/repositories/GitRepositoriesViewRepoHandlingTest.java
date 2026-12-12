@@ -14,13 +14,17 @@
  *******************************************************************************/
 package org.eclipse.egit.ui.view.repositories;
 
+import static org.eclipse.swtbot.swt.finder.waits.Conditions.shellCloses;
 import static org.eclipse.swtbot.swt.finder.waits.Conditions.widgetIsEnabled;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.nio.file.Files;
 
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.egit.core.RepositoryUtil;
@@ -476,4 +480,47 @@ public class GitRepositoriesViewRepoHandlingTest extends
 		TestUtil.waitUntilTreeHasNodeContainsText(bot, tree, text, 10000);
 	}
 
+	@Test
+	public void testSwitchToWorktree() throws Exception {
+		clearView();
+		RepositoryUtil.INSTANCE.addConfiguredRepository(repositoryFile);
+		File worktree = new File(getTestDirectory(), "linkedWorktree");
+		java.nio.file.Path gitDir = repositoryFile.toPath().resolve("worktrees/linked");
+		java.nio.file.Path projectDir = worktree.toPath().resolve(PROJ1);
+		Files.createDirectories(gitDir);
+		Files.createDirectories(projectDir);
+		java.nio.file.Path dotGit = worktree.toPath().resolve(Constants.DOT_GIT);
+		Files.writeString(dotGit, Constants.GITDIR + gitDir);
+		Files.writeString(gitDir.resolve(Constants.GITDIR_FILE),
+				dotGit.toString());
+		Files.writeString(gitDir.resolve(Constants.COMMONDIR_FILE), "../..");
+		Files.writeString(gitDir.resolve(Constants.HEAD),
+				"ref: refs/heads/stable");
+		IProject project = ResourcesPlugin.getWorkspace().getRoot()
+				.getProject(PROJ1);
+		Files.copy(project.getFile(".project").getLocation().toPath(),
+				projectDir.resolve(".project"));
+		refreshAndWait();
+
+		SWTBotTree tree = getOrOpenView().bot().tree();
+		myRepoViewUtil.getRootItem(tree, repositoryFile).select();
+		ContextMenuHelper.clickContextMenu(tree,
+				myUtil.getPluginLocalizedValue("RepoViewProjectsMenu.label"),
+				myUtil.getPluginLocalizedValue(
+						"RepoViewSwitchWorktree.label"));
+		SWTBotShell dialog = bot
+				.shell(UIText.SwitchWorktreeCommand_dialogTitle);
+		assertEquals("linkedWorktree [stable] - " + worktree.getPath(),
+				dialog.bot().table().getTableItem(0).getText());
+		dialog.bot().button(IDialogConstants.OK_LABEL).click();
+
+		bot.waitUntil(shellCloses(dialog));
+
+		// PROJ2 does not exist in the worktree
+		SWTBotShell skipped = bot
+				.shell(UIText.SwitchWorktreeCommand_dialogTitle);
+		skipped.bot().button(IDialogConstants.OK_LABEL).click();
+		assertEquals(projectDir.toFile(), project.getLocation().toFile());
+		assertTrue(RepositoryUtil.INSTANCE.contains(gitDir.toString()));
+	}
 }
