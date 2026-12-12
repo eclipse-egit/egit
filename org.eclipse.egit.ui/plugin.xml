@@ -2752,6 +2752,25 @@
          </activeWhen>
       </handler>
       <handler
+            commandId="org.eclipse.egit.ui.RepositoriesViewSwitchWorktree">
+         <class
+               class="org.eclipse.egit.ui.internal.repository.tree.command.SwitchWorktreeCommand">
+         </class>
+         <activeWhen>
+            <and>
+               <count
+                     value="1">
+               </count>
+               <iterate>
+                  <instanceof
+                        value="org.eclipse.egit.ui.internal.repository.tree.RepositoryNode">
+                  </instanceof>
+                  <test property="GitRepository.isBare" value="false" />
+               </iterate>
+            </and>
+         </activeWhen>
+      </handler>
+      <handler
             commandId="org.eclipse.egit.ui.RepositoriesViewCloseProjectsOutsideRepository">
          <class
                class="org.eclipse.egit.ui.internal.repository.tree.command.CloseProjectsOutsideRepositoryCommand">
@@ -5786,6 +5805,12 @@
                   style="push">
                <visibleWhen checkEnabled="true" />
             </command>
+            <command
+                  commandId="org.eclipse.egit.ui.RepositoriesViewSwitchWorktree"
+                  label="%RepoViewSwitchWorktree.label"
+                  style="push">
+               <visibleWhen checkEnabled="true" />
+            </command>
          </menu>
          <command
                commandId="org.eclipse.egit.ui.team.RenameBranch"
@@ -7187,6 +7212,12 @@
             id="org.eclipse.egit.ui.RepositoriesViewCloseProjectsOutsideRepository"
             name="%CloseProjectsOutsideRepositoryCommand"
             description="%CloseProjectsOutsideRepositoryCommand_description">
+      </command>
+      <command
+            categoryId="org.eclipse.egit.ui.commandCategory"
+            id="org.eclipse.egit.ui.RepositoriesViewSwitchWorktree"
+            name="%SwitchWorktreeCommand"
+            description="%SwitchWorktreeCommand_description">
       </command>
       <command
             categoryId="org.eclipse.egit.ui.commandCategory"
