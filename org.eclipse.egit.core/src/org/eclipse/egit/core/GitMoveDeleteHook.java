@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.IOException;
 import java.text.MessageFormat;
 import java.util.Arrays;
+import java.util.List;
 
 import org.eclipse.core.filesystem.URIUtil;
 import org.eclipse.core.resources.IFile;
@@ -39,6 +40,7 @@ import org.eclipse.egit.core.internal.indexdiff.IndexDiffCache;
 import org.eclipse.egit.core.internal.indexdiff.IndexDiffCacheEntry;
 import org.eclipse.egit.core.internal.indexdiff.IndexDiffData;
 import org.eclipse.egit.core.project.GitProjectData;
+import org.eclipse.egit.core.project.RepositoryFinder;
 import org.eclipse.egit.core.project.RepositoryMapping;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheBuilder;
@@ -278,13 +280,18 @@ class GitMoveDeleteHook implements IMoveDeleteHook {
 				.getProject(description.getName());
 		RepositoryMapping repositoryMapping = RepositoryMapping.create(destination, gitDir.toFile());
 		if (repositoryMapping != null) {
-			GitProjectData projectData = new GitProjectData(destination);
-			projectData.setRepositoryMappings(Arrays.asList(repositoryMapping));
-			projectData.store();
-			GitProjectData.add(destination, projectData);
-			RepositoryProvider.map(destination, GitProvider.class.getName());
-			destination.refreshLocal(IResource.DEPTH_INFINITE, monitor);
+			mapProject(destination, repositoryMapping, monitor);
 		}
+	}
+
+	private void mapProject(IProject project, RepositoryMapping mapping,
+			IProgressMonitor monitor) throws CoreException {
+		GitProjectData projectData = new GitProjectData(project);
+		projectData.setRepositoryMappings(Arrays.asList(mapping));
+		projectData.store();
+		GitProjectData.add(project, projectData);
+		RepositoryProvider.map(project, GitProvider.class.getName());
+		project.refreshLocal(IResource.DEPTH_INFINITE, monitor);
 	}
 
 	private boolean unmapProject(final IResourceTree tree, final IProject source) {
@@ -308,6 +315,11 @@ class GitMoveDeleteHook implements IMoveDeleteHook {
 		final RepositoryMapping srcm = RepositoryMapping.getMapping(source);
 		if (srcm == null)
 			return false;
+		if ((updateFlags & IResource.REPLACE) != 0) {
+			// Only the location changes, no files are moved
+			return moveProjectHelperMoveRepo(tree, source, description,
+					updateFlags, monitor);
+		}
 		IPath newLocation = null;
 		if (description.getLocationURI() != null)
 			newLocation = URIUtil.toPath(description.getLocationURI());
@@ -339,8 +351,8 @@ class GitMoveDeleteHook implements IMoveDeleteHook {
 			int dstAboveSrcRepo = newLocation.matchingFirstSegments(srcm.getGitDirAbsolutePath());
 			int srcAboveSrcRepo = sourceLocation.matchingFirstSegments(srcm.getGitDirAbsolutePath());
 			if (dstAboveSrcRepo > 0 && srcAboveSrcRepo > 0) {
-				return moveProjectHelperMoveRepo(tree, source, description, updateFlags, monitor,
-					srcm, newLocation, sourceLocation);
+				return moveProjectHelperMoveRepo(tree, source, description,
+						updateFlags, monitor);
 			} else {
 				return FINISH_FOR_ME;
 			}
@@ -407,27 +419,28 @@ class GitMoveDeleteHook implements IMoveDeleteHook {
 
 	private boolean moveProjectHelperMoveRepo(final IResourceTree tree, final IProject source,
 			final IProjectDescription description, final int updateFlags,
-			final IProgressMonitor monitor, final RepositoryMapping srcm,
-			IPath newLocation, IPath sourceLocation) {
-		// Moving repo, we need to unplug the previous location and
-		// Re-plug it again with the new location.
-		IPath gitDir = srcm.getGitDirAbsolutePath();
+			final IProgressMonitor monitor) {
 		if (unmapProject(tree, source)) {
 			return true; // Error information in tree
 		}
 
 		monitor.worked(100);
-		if (gitDir == null) {
-			return true; // mapping on deleted container with relative path
-		}
-		IPath relativeGitDir = gitDir.makeRelativeTo(sourceLocation);
 		tree.standardMoveProject(source, description, updateFlags,
 				monitor);
 
-		IPath newGitDir = newLocation.append(relativeGitDir);
 		// Reconnect
 		try {
-			mapProject(source, description, monitor, newGitDir);
+			IProject project = source.getWorkspace().getRoot()
+					.getProject(description.getName());
+			if (!project.exists()) {
+				project = source; // The move failed
+			}
+			RepositoryFinder finder = new RepositoryFinder(project);
+			finder.setFindInChildren(false);
+			List<RepositoryMapping> mappings = finder.find(monitor);
+			if (!mappings.isEmpty()) {
+				mapProject(project, mappings.get(0), monitor);
+			}
 		} catch (CoreException e) {
 			tree.failed(new Status(IStatus.ERROR, Activator.PLUGIN_ID,
 					0, CoreText.MoveDeleteHook_operationError, e));
