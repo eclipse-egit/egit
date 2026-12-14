@@ -10,14 +10,19 @@
  *******************************************************************************/
 package org.eclipse.egit.ui.internal.fetch;
 
+import java.io.File;
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -25,17 +30,25 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.egit.core.internal.hosts.GitHosts;
 import org.eclipse.egit.core.internal.hosts.GitHosts.ServerType;
+import org.eclipse.egit.core.internal.hosts.PullRequestInfo;
+import org.eclipse.egit.core.settings.GitSettings;
 import org.eclipse.egit.ui.Activator;
 import org.eclipse.egit.ui.UIUtils;
+import org.eclipse.egit.ui.internal.UIText;
 import org.eclipse.egit.ui.internal.components.AsynchronousListOperation;
 import org.eclipse.egit.ui.internal.dialogs.CancelableFuture;
 import org.eclipse.jface.fieldassist.ContentProposal;
 import org.eclipse.jface.fieldassist.IContentProposal;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.URIish;
+import org.eclipse.swt.widgets.Control;
 
 /**
  * Fetch a change from a git server of a particular {@link ServerType}.
@@ -46,7 +59,16 @@ public class FetchChangeFromServerPage extends AbstractFetchFromHostPage {
 
 	private static final String WILDCARD = ".*"; //$NON-NLS-1$
 
+	private static final int LOOKUP_DELAY_MILLIS = 300;
+
 	private final GitServer server;
+
+	private final Repository repository;
+
+	/** Pull requests by URI and change number; null if unknown. */
+	private final Map<String, PullRequestInfo> pullRequests = new HashMap<>();
+
+	private Job lookupJob;
 
 	/**
 	 * Creates a new {@link FetchChangeFromServerPage}.
@@ -64,6 +86,144 @@ public class FetchChangeFromServerPage extends AbstractFetchFromHostPage {
 				server.getChangeNameSingular(), server.getChangeNamePlural(),
 				false);
 		this.server = server;
+		this.repository = repository;
+	}
+
+	@Override
+	public void dispose() {
+		cancelLookup();
+		super.dispose();
+	}
+
+	@Override
+	boolean doFetch() {
+		cancelLookup();
+		return super.doFetch();
+	}
+
+	@Override
+	protected void changeSelected(String uri, Change change) {
+		if (uri == null || uri.isEmpty()
+				|| !GitSettings.isGitServerBranchNameLookupEnabled()) {
+			return;
+		}
+		long number = change.getChangeNumber();
+		String key = uri + '\n' + number;
+		if (pullRequests.containsKey(key)) {
+			suggest(uri, change, pullRequests.get(key));
+			return;
+		}
+		cancelLookup();
+		Job job = new Job(MessageFormat.format(
+				UIText.FetchChangeFromServerPage_BranchNameLookupJob,
+				server.getChangeNameSingular())) {
+
+			@Override
+			protected IStatus run(IProgressMonitor monitor) {
+				PullRequestInfo info = lookup(uri, number);
+				Control control = getControl();
+				if (monitor.isCanceled() || control == null
+						|| control.isDisposed()) {
+					return Status.CANCEL_STATUS;
+				}
+				control.getDisplay().asyncExec(() -> {
+					if (control.isDisposed()) {
+						return;
+					}
+					pullRequests.put(key, info);
+					suggest(uri, change, info);
+				});
+				return Status.OK_STATUS;
+			}
+		};
+		job.setSystem(true);
+		lookupJob = job;
+		job.schedule(LOOKUP_DELAY_MILLIS);
+	}
+
+	private void cancelLookup() {
+		if (lookupJob != null) {
+			lookupJob.cancel();
+			lookupJob = null;
+		}
+	}
+
+	private PullRequestInfo lookup(String uri, long number) {
+		try {
+			return PullRequestInfo.lookup(repository, server.getType(),
+					new URIish(uri), number);
+		} catch (URISyntaxException e) {
+			return null;
+		}
+	}
+
+	// Uses the source branch name as is if a remote for the source repository
+	// exists, so that the local branch can track and push to it.
+	private void suggest(String uri, Change change, PullRequestInfo info) {
+		if (info == null) {
+			return;
+		}
+		String branch = info.getSourceBranch();
+		String fallback = branchName(change.getChangeNumber(), branch);
+		String remote = info.findSourceRemote(repository.getConfig());
+		if (remote == null
+				|| !Repository.isValidRefName(Constants.R_HEADS + branch)) {
+			suggestBranchName(uri, change,
+					new BranchSuggestion(fallback, null, null, null));
+			return;
+		}
+		File worktree = findOtherWorktree(branch);
+		if (worktree != null) {
+			suggestBranchName(uri, change, new BranchSuggestion(fallback, null,
+					null,
+					MessageFormat.format(
+							UIText.FetchChangeFromServerPage_BranchInWorktreeHint,
+							branch, worktree.getPath())));
+			return;
+		}
+		suggestBranchName(uri, change,
+				new BranchSuggestion(branch, remote, fallback, null));
+	}
+
+	// Git refuses to have one branch checked out in two worktrees
+	private File findOtherWorktree(String branch) {
+		File common = repository.getCommonDirectory();
+		File own = repository.getDirectory();
+		String head = "ref: " + Constants.R_HEADS + branch; //$NON-NLS-1$
+		List<File> gitDirs = new ArrayList<>();
+		gitDirs.add(common);
+		File[] linked = new File(common, "worktrees").listFiles(); //$NON-NLS-1$
+		if (linked != null) {
+			gitDirs.addAll(List.of(linked));
+		}
+		for (File gitDir : gitDirs) {
+			if (gitDir.getAbsoluteFile().toPath().normalize()
+					.equals(own.getAbsoluteFile().toPath().normalize())) {
+				continue;
+			}
+			try {
+				String content = Files.readString(
+						new File(gitDir, Constants.HEAD).toPath()).trim();
+				if (!content.equals(head)) {
+					continue;
+				}
+				if (gitDir.equals(common)) {
+					return repository.isBare() ? gitDir
+							: gitDir.getParentFile();
+				}
+				String dotGit = Files.readString(
+						new File(gitDir, "gitdir").toPath()).trim(); //$NON-NLS-1$
+				return new File(dotGit).getParentFile();
+			} catch (IOException e) {
+				// Not a worktree we can read
+			}
+		}
+		return null;
+	}
+
+	private String branchName(long number, String sourceBranch) {
+		return MessageFormat.format(server.getBranchNameWithSource(),
+				Long.toString(number), sourceBranch);
 	}
 
 	@Override

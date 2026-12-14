@@ -41,6 +41,8 @@ import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.egit.core.RepositoryUtil;
 import org.eclipse.egit.core.internal.Utils;
 import org.eclipse.egit.core.op.CreateLocalBranchOperation;
+import org.eclipse.egit.core.op.MergeOperation;
+import org.eclipse.egit.core.op.ResetOperation;
 import org.eclipse.egit.core.op.TagOperation;
 import org.eclipse.egit.ui.Activator;
 import org.eclipse.egit.ui.JobFamilies;
@@ -59,10 +61,12 @@ import org.eclipse.egit.ui.internal.dialogs.CancelableFuture;
 import org.eclipse.egit.ui.internal.dialogs.NonBlockingWizardDialog;
 import org.eclipse.egit.ui.internal.gerrit.GerritDialogSettings;
 import org.eclipse.jface.dialogs.Dialog;
+import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.IDialogSettings;
 import org.eclipse.jface.dialogs.IInputValidator;
 import org.eclipse.jface.dialogs.IPageChangeProvider;
 import org.eclipse.jface.dialogs.IPageChangedListener;
+import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.dialogs.PageChangedEvent;
 import org.eclipse.jface.fieldassist.IContentProposal;
 import org.eclipse.jface.layout.GridDataFactory;
@@ -72,13 +76,22 @@ import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.IWizardContainer;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.jgit.annotations.NonNull;
+import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.revwalk.RevWalkUtils;
 import org.eclipse.jgit.transport.FetchResult;
 import org.eclipse.jgit.transport.RefSpec;
+import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTException;
@@ -169,6 +182,10 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 
 	private boolean tagTextEdited;
 
+	private BranchSuggestion branchSuggestion;
+
+	private String defaultMessage;
+
 	private boolean fetching;
 
 	private boolean supportsCherryPick;
@@ -213,9 +230,10 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		setTitle(
 				MessageFormat.format(UIText.AbstractFetchFromHostPage_PageTitle,
 						RepositoryUtil.INSTANCE.getRepositoryName(repository)));
-		setMessage(MessageFormat.format(
+		defaultMessage = MessageFormat.format(
 				UIText.AbstractFetchFromHostPage_PageMessage,
-				changeNameSingular));
+				changeNameSingular);
+		setMessage(defaultMessage);
 	}
 
 	@Override
@@ -267,6 +285,7 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 				changeRefs.put(uriText, list);
 				gettingRefs.put(uriText, new AtomicBoolean());
 				preFetch(list);
+				notifyChangeSelected();
 			}
 		});
 		new Label(main, SWT.NONE).setText(changeLabel);
@@ -470,6 +489,7 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 				}));
 		refText.addModifyListener(event -> {
 			refTextEdited = true;
+			branchSuggestion = null;
 			Change change = changeFromString(refText.getText());
 			String suggestion = ""; //$NON-NLS-1$
 			if (change != null) {
@@ -482,6 +502,9 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 				tagText.setText(suggestion);
 			}
 			checkPage();
+			if (change != null) {
+				changeSelected(uriCombo.getText(), change);
+			}
 		});
 		Change defaultChange = defaults == null ? null : defaults.getChange();
 		if (defaultChange != null) {
@@ -515,6 +538,7 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 			gettingRefs.put(currentUri, new AtomicBoolean());
 		}
 		preFetch(list);
+		notifyChangeSelected();
 		refText.setFocus();
 		Dialog.applyDialogFont(main);
 		setControl(main);
@@ -804,6 +828,7 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		warningAdditionalRefNotActive.getParent().layout(true);
 
 		setErrorMessage(null);
+		setMessage(defaultMessage);
 		try {
 			if (refText.getText().length() > 0) {
 				Change change = changeFromRef(refText.getText());
@@ -851,7 +876,24 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 			}
 
 			if (createBranchSelected) {
-				setErrorMessage(branchValidator.isValid(branchText.getText()));
+				String name = branchText.getText();
+				BranchSuggestion suggestion = getBranchSuggestion(name);
+				if (suggestion != null && suggestion.upstream() != null
+						&& branchExists(name)) {
+					setMessage(MessageFormat.format(
+							UIText.AbstractFetchFromHostPage_ExistingBranchMessage,
+							name), INFORMATION);
+				} else {
+					setErrorMessage(branchValidator.isValid(name));
+					if (suggestion != null && suggestion.hint() != null) {
+						setMessage(suggestion.hint(), INFORMATION);
+					} else if (suggestion != null
+							&& suggestion.upstream() != null) {
+						setMessage(MessageFormat.format(
+								UIText.AbstractFetchFromHostPage_TrackingBranchMessage,
+								name, suggestion.upstream()), INFORMATION);
+					}
+				}
 			} else if (createTagSelected) {
 				setErrorMessage(tagValidator.isValid(tagText.getText()));
 			}
@@ -989,6 +1031,13 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		final boolean doActivateAdditionalRefs = showAdditionalRefs();
 		final String textForTag = tagText.getText();
 		final String textForBranch = branchText.getText();
+		final BranchSuggestion suggestion = getBranchSuggestion(textForBranch);
+		final String upstream = suggestion == null ? null
+				: suggestion.upstream();
+		final String fallback = suggestion == null ? null
+				: suggestion.fallback();
+		final boolean existingBranch = mode == CheckoutMode.CREATE_BRANCH
+				&& upstream != null && branchExists(textForBranch);
 
 		String taskName = MessageFormat.format(
 				UIText.AbstractFetchFromHostPage_GetChangeTaskName,
@@ -1023,7 +1072,15 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 					}
 					RevCommit commit = fetchChange(uri, spec,
 							progress.newChild(1));
-					if (mode != CheckoutMode.NOCHECKOUT && commit != null) {
+					ExistingBranchAction action = existingBranch
+							&& commit != null
+									? askExistingBranch(textForBranch,
+											fallback, commit)
+									: null;
+					boolean useFallback = action
+							== ExistingBranchAction.CREATE_FALLBACK;
+					if (mode != CheckoutMode.NOCHECKOUT && commit != null
+							&& action != ExistingBranchAction.CANCEL) {
 						IWorkspace workspace = ResourcesPlugin.getWorkspace();
 						IWorkspaceRunnable operation = new IWorkspaceRunnable() {
 
@@ -1046,9 +1103,20 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 											innerProgress.newChild(1));
 									break;
 								case CREATE_BRANCH:
-									createBranch(textForBranch,
-											doCheckoutNewBranch, commit,
-											innerProgress.newChild(1));
+									if (action == null) {
+										createBranch(textForBranch, upstream,
+												doCheckoutNewBranch, commit,
+												innerProgress.newChild(1));
+									} else if (useFallback) {
+										createBranch(fallback, null,
+												doCheckoutNewBranch, commit,
+												innerProgress.newChild(1));
+									} else {
+										updateBranch(textForBranch, upstream,
+												action, doCheckoutNewBranch,
+												commit,
+												innerProgress.newChild(1));
+									}
 									break;
 								case CHERRY_PICK:
 									cherryPick(commit,
@@ -1180,17 +1248,234 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		monitor.worked(1);
 	}
 
-	private void createBranch(final String textForBranch, boolean doCheckout,
-			RevCommit commit, IProgressMonitor monitor) throws CoreException {
+	private void createBranch(final String textForBranch, String upstream,
+			boolean doCheckout, RevCommit commit, IProgressMonitor monitor)
+			throws CoreException {
 		SubMonitor progress = SubMonitor.convert(monitor, doCheckout ? 10 : 2);
 		progress.subTask(
 				UIText.AbstractFetchFromHostPage_CreatingBranchTaskName);
 		CreateLocalBranchOperation bop = new CreateLocalBranchOperation(
 				repository, textForBranch, commit);
 		bop.execute(progress.newChild(2));
+		if (upstream != null) {
+			setUpstream(textForBranch, upstream);
+			updateTrackingRef(textForBranch, upstream, commit);
+		}
 		if (doCheckout) {
 			checkout(textForBranch, progress.newChild(8));
 		}
+	}
+
+	private void setUpstream(String branch, String remote)
+			throws CoreException {
+		StoredConfig config = repository.getConfig();
+		config.setString(ConfigConstants.CONFIG_BRANCH_SECTION, branch,
+				ConfigConstants.CONFIG_KEY_REMOTE, remote);
+		config.setString(ConfigConstants.CONFIG_BRANCH_SECTION, branch,
+				ConfigConstants.CONFIG_KEY_MERGE, Constants.R_HEADS + branch);
+		try {
+			config.save();
+		} catch (IOException e) {
+			throw new CoreException(Activator.createErrorStatus(
+					e.getMessage(), e));
+		}
+	}
+
+	private enum ExistingBranchAction {
+		KEEP, FAST_FORWARD, RESET, CREATE_FALLBACK, CANCEL
+	}
+
+	// Asks what to do with an existing local branch the change should go to
+	private ExistingBranchAction askExistingBranch(String branch,
+			String fallback, RevCommit commit) throws IOException {
+		Ref ref = repository.exactRef(Constants.R_HEADS + branch);
+		ObjectId id = ref == null ? null : ref.getObjectId();
+		if (id == null) {
+			return null;
+		}
+		if (id.equals(commit)) {
+			return ExistingBranchAction.KEEP;
+		}
+		int behind;
+		int ahead;
+		try (RevWalk walk = new RevWalk(repository)) {
+			RevCommit local = walk.parseCommit(id);
+			RevCommit remote = walk.parseCommit(commit);
+			behind = RevWalkUtils.count(walk, remote, local);
+			walk.reset();
+			ahead = RevWalkUtils.count(walk, local, remote);
+		}
+		boolean fastForward = ahead == 0;
+		boolean current = branch.equals(repository.getBranch());
+		String message;
+		String update;
+		if (fastForward) {
+			message = MessageFormat.format(
+					UIText.AbstractFetchFromHostPage_BranchBehindMessage,
+					branch, changeNameSingular, Integer.valueOf(behind));
+			update = UIText.AbstractFetchFromHostPage_UpdateBranchButton;
+		} else {
+			message = MessageFormat.format(
+					UIText.AbstractFetchFromHostPage_BranchDivergedMessage,
+					branch, changeNameSingular, Integer.valueOf(ahead),
+					Integer.valueOf(behind));
+			if (current) {
+				message += "\n\n" //$NON-NLS-1$
+						+ UIText.AbstractFetchFromHostPage_BranchResetCurrentMessage;
+			}
+			update = UIText.AbstractFetchFromHostPage_ResetBranchButton;
+		}
+		message += "\n\n" + MessageFormat.format( //$NON-NLS-1$
+				UIText.AbstractFetchFromHostPage_CreateBranchHint, fallback,
+				branch);
+		String create = UIText.AbstractFetchFromHostPage_CreateBranchButton;
+		// Resetting discards commits, so it is never the default
+		String[] buttons = fastForward
+				? new String[] { update, create,
+						IDialogConstants.CANCEL_LABEL }
+				: new String[] { create, update,
+						IDialogConstants.CANCEL_LABEL };
+		int[] answer = { -1 };
+		String text = message;
+		PlatformUI.getWorkbench().getDisplay().syncExec(() -> {
+			MessageDialog dialog = new MessageDialog(
+					PlatformUI.getWorkbench().getModalDialogShellProvider()
+							.getShell(),
+					UIText.AbstractFetchFromHostPage_ExistingBranchTitle, null,
+					text, fastForward ? MessageDialog.QUESTION
+							: MessageDialog.WARNING,
+					0, buttons);
+			answer[0] = dialog.open();
+		});
+		ExistingBranchAction updateAction = fastForward
+				? ExistingBranchAction.FAST_FORWARD
+				: ExistingBranchAction.RESET;
+		switch (answer[0]) {
+		case 0:
+			return fastForward ? updateAction
+					: ExistingBranchAction.CREATE_FALLBACK;
+		case 1:
+			return fastForward ? ExistingBranchAction.CREATE_FALLBACK
+					: updateAction;
+		default:
+			return ExistingBranchAction.CANCEL;
+		}
+	}
+
+	private void updateBranch(String branch, String upstream,
+			ExistingBranchAction action, boolean doCheckout, RevCommit commit,
+			IProgressMonitor monitor) throws CoreException {
+		SubMonitor progress = SubMonitor.convert(monitor, 10);
+		progress.subTask(
+				UIText.AbstractFetchFromHostPage_UpdatingBranchTaskName);
+		boolean current;
+		try {
+			current = branch.equals(repository.getBranch());
+		} catch (IOException e) {
+			throw new CoreException(
+					Activator.createErrorStatus(e.getMessage(), e));
+		}
+		if (current) {
+			if (action == ExistingBranchAction.FAST_FORWARD) {
+				MergeOperation merge = new MergeOperation(repository,
+						commit.name());
+				merge.setFastForwardMode(FastForwardMode.FF_ONLY);
+				merge.execute(progress.newChild(8));
+			} else if (action == ExistingBranchAction.RESET) {
+				new ResetOperation(repository, commit.name(), ResetType.HARD)
+						.execute(progress.newChild(8));
+			}
+		} else {
+			if (action != ExistingBranchAction.KEEP) {
+				moveBranch(branch, commit,
+						action == ExistingBranchAction.RESET);
+			}
+			if (doCheckout) {
+				checkout(branch, progress.newChild(8));
+			}
+		}
+		String remote = repository.getConfig().getString(
+				ConfigConstants.CONFIG_BRANCH_SECTION, branch,
+				ConfigConstants.CONFIG_KEY_REMOTE);
+		if (remote == null) {
+			setUpstream(branch, upstream);
+			remote = upstream;
+		}
+		if (remote.equals(upstream)) {
+			updateTrackingRef(branch, upstream, commit);
+		}
+	}
+
+	// The change is the current state of the remote branch, so record it as
+	// such instead of leaving the upstream missing until the next fetch.
+	private void updateTrackingRef(String branch, String remote,
+			RevCommit commit) throws CoreException {
+		try {
+			RemoteConfig config = new RemoteConfig(repository.getConfig(),
+					remote);
+			String source = Constants.R_HEADS + branch;
+			for (RefSpec spec : config.getFetchRefSpecs()) {
+				if (spec.getDestination() == null
+						|| !spec.matchSource(source)) {
+					continue;
+				}
+				RefUpdate update = repository.updateRef(
+						spec.expandFromSource(source).getDestination());
+				update.setNewObjectId(commit);
+				update.setRefLogMessage(MessageFormat.format(
+						"fetch: {0} of {1}", changeNameSingular, //$NON-NLS-1$
+						remote), false);
+				update.forceUpdate();
+				return;
+			}
+		} catch (IOException | URISyntaxException e) {
+			throw new CoreException(
+					Activator.createErrorStatus(e.getMessage(), e));
+		}
+	}
+
+	private void moveBranch(String branch, RevCommit commit, boolean force)
+			throws CoreException {
+		try {
+			RefUpdate update = repository
+					.updateRef(Constants.R_HEADS + branch);
+			update.setNewObjectId(commit);
+			update.setRefLogMessage(MessageFormat.format(
+					"fetch: {0} to {1}", force ? "reset" : "fast-forward", //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+					commit.name()), false);
+			RefUpdate.Result result = force ? update.forceUpdate()
+					: update.update();
+			switch (result) {
+			case FAST_FORWARD:
+			case FORCED:
+			case NO_CHANGE:
+				break;
+			default:
+				throw new CoreException(Activator.createErrorStatus(
+						MessageFormat.format(
+								UIText.AbstractFetchFromHostPage_UpdateBranchFailed,
+								branch, result)));
+			}
+		} catch (IOException e) {
+			throw new CoreException(
+					Activator.createErrorStatus(e.getMessage(), e));
+		}
+	}
+
+	private boolean branchExists(String branch) {
+		try {
+			return Repository.isValidRefName(Constants.R_HEADS + branch)
+					&& repository.exactRef(Constants.R_HEADS + branch) != null;
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	private BranchSuggestion getBranchSuggestion(String branch) {
+		BranchSuggestion suggestion = branchSuggestion;
+		return suggestion != null && suggestion.name().equals(branch)
+				? suggestion
+				: null;
 	}
 
 	private void checkout(String targetName, IProgressMonitor monitor)
@@ -1229,6 +1514,79 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		job.setUser(true);
 		job.schedule();
 		monitor.worked(1);
+	}
+
+	/**
+	 * A suggested name for the local branch.
+	 *
+	 * @param name
+	 *            of the branch
+	 * @param upstream
+	 *            remote whose branch of the same name the local branch should
+	 *            track, or {@code null}
+	 * @param fallback
+	 *            name to use instead if {@code name} exists and the user does
+	 *            not want to update it, or {@code null}
+	 * @param hint
+	 *            information to show on the page, or {@code null}
+	 */
+	protected record BranchSuggestion(String name, String upstream,
+			String fallback, String hint) {
+	}
+
+	private void notifyChangeSelected() {
+		Change change = changeFromString(refText.getText());
+		if (change != null) {
+			changeSelected(uriCombo.getText(), change);
+		}
+	}
+
+	/**
+	 * Called when the change in the ref field or the selected URI changes.
+	 * Subclasses may start asynchronous work and later call
+	 * {@link #suggestBranchName(String, Change, BranchSuggestion)}.
+	 *
+	 * @param uri
+	 *            currently selected URI, may be empty
+	 * @param change
+	 *            currently entered change
+	 */
+	protected void changeSelected(String uri, Change change) {
+		// Nothing by default
+	}
+
+	/**
+	 * Replaces the suggested branch and tag names, unless the user has edited
+	 * them, fetching has started, or the page no longer shows {@code change}
+	 * for {@code uri}.
+	 *
+	 * @param uri
+	 *            the suggestion was made for
+	 * @param change
+	 *            the suggestion was made for
+	 * @param suggestion
+	 *            the branch name and how to set it up
+	 */
+	protected void suggestBranchName(String uri, Change change,
+			BranchSuggestion suggestion) {
+		if (fetching || branchText.isDisposed()
+				|| !uri.equals(uriCombo.getText())) {
+			return;
+		}
+		Change current = changeFromString(refText.getText());
+		if (current == null || !current.equals(change)) {
+			return;
+		}
+		if (!branchTextEdited) {
+			branchSuggestion = suggestion;
+			branchText.setText(suggestion.name());
+		}
+		if (!tagTextEdited) {
+			tagText.setText(suggestion.fallback() != null
+					? suggestion.fallback()
+					: suggestion.name());
+		}
+		checkPage();
 	}
 
 	private void activateAdditionalRefs() {
