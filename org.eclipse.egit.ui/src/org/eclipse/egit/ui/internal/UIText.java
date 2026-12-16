@@ -6183,6 +6183,27 @@ public class UIText extends NLS {
 	public static String StagingView_ShowFileNamesFirst;
 
 	/** */
+	public static String StagingView_ShowAssumeUnchangedFiles;
+
+	/** */
+	public static String StagingView_NoAssumeUnchangedFiles;
+
+	/** */
+	public static String AssumeUnchangedFilesDialog_Title;
+
+	/** */
+	public static String AssumeUnchangedFilesDialog_Message;
+
+	/** */
+	public static String AssumeUnchangedFilesDialog_SelectAll;
+
+	/** */
+	public static String AssumeUnchangedFilesDialog_DeselectAll;
+
+	/** */
+	public static String AssumeUnchangedFilesDialog_Remove;
+
+	/** */
 	public static String StagingView_StagedChanges;
 
 	/** */

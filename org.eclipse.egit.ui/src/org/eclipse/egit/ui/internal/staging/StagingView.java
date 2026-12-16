@@ -236,6 +236,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.ScrollBar;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Tree;
 import org.eclipse.swt.widgets.TreeItem;
@@ -2453,6 +2454,15 @@ public class StagingView extends ViewPart
 		dropdownMenu.add(compareModeAction);
 		reuseCompareEditorAction = new CompareUtils.ReuseCompareEditorAction();
 		dropdownMenu.add(reuseCompareEditorAction);
+		dropdownMenu.add(new Separator());
+		dropdownMenu.add(new Action(
+				UIText.StagingView_ShowAssumeUnchangedFiles) {
+
+			@Override
+			public void run() {
+				showAssumeUnchangedFiles();
+			}
+		});
 
 		actionBars.setGlobalActionHandler(ActionFactory.DELETE.getId(), new GlobalDeleteActionHandler());
 
@@ -4241,6 +4251,28 @@ public class StagingView extends ViewPart
 				new AssumeUnchangedOperation(currentRepository, locations, true),
 				UIText.AssumeUnchanged_assumeUnchanged,
 				JobFamilies.ASSUME_NOASSUME_UNCHANGED);
+	}
+
+	private void showAssumeUnchangedFiles() {
+		Repository repository = currentRepository;
+		if (repository == null) {
+			return;
+		}
+		IndexDiffData indexDiff = cacheEntry != null
+				? cacheEntry.getIndexDiff()
+				: null;
+		Set<String> assumeUnchangedFiles = indexDiff != null
+				? indexDiff.getAssumeUnchanged()
+				: Collections.emptySet();
+		Shell shell = getSite().getShell();
+		if (assumeUnchangedFiles.isEmpty()) {
+			MessageDialog.openInformation(shell,
+					UIText.AssumeUnchangedFilesDialog_Title,
+					UIText.StagingView_NoAssumeUnchangedFiles);
+			return;
+		}
+		new AssumeUnchangedFilesDialog(shell, repository,
+				assumeUnchangedFiles).open();
 	}
 
 	private void untrack(@NonNull IStructuredSelection selection) {
