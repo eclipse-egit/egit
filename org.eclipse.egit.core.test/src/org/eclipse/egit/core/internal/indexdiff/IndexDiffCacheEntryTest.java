@@ -16,6 +16,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import org.eclipse.core.resources.IResource;
@@ -36,11 +38,14 @@ import org.eclipse.core.runtime.jobs.JobGroup;
 import org.eclipse.core.runtime.jobs.ProgressProvider;
 import org.eclipse.egit.core.Activator;
 import org.eclipse.egit.core.JobFamilies;
+import org.eclipse.egit.core.RepositoryCache;
 import org.eclipse.egit.core.test.GitTestCase;
 import org.eclipse.egit.core.test.TestRepository;
 import org.eclipse.egit.core.test.TestUtils;
+import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.submodule.SubmoduleWalk;
 import org.eclipse.jgit.util.FileUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -104,6 +109,103 @@ public class IndexDiffCacheEntryTest extends GitTestCase {
 	}
 
 	@Test
+	public void testRefsChangedWithoutFullReload() throws Exception {
+		prepareCacheEntry();
+		testRepository.createInitialCommit("first commit\n");
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		cleanEntryFlags();
+
+		// HEAD unchanged: neither reload nor update
+		testRepository.createBranch(Constants.R_HEADS + Constants.MASTER,
+				Constants.R_HEADS + "other");
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		assertFalse(entry.reloadScheduled);
+		assertFalse(entry.updateScheduled);
+
+		// HEAD moved: only the paths changed by the commit are recomputed
+		File file = new File(repository.getWorkTree(), "outside");
+		Files.writeString(file.toPath(), "content\n");
+		try (Git git = Git.wrap(repository)) {
+			git.add().addFilepattern("outside").call();
+			TestUtils.waitForJobs(MAX_WAIT_TIME,
+					JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+			assertTrue(entry.getIndexDiff().getAdded().contains("outside"));
+			cleanEntryFlags();
+			git.commit().setMessage("second commit").call();
+		}
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		assertFalse(entry.reloadScheduled);
+		assertFalse(entry.getIndexDiff().getAdded().contains("outside"));
+		assertFalse(entry.getIndexDiff().getUntracked().contains("outside"));
+	}
+
+	@Test
+	public void testSubmoduleRefsChangedWithoutParentUpdate()
+			throws Exception {
+		File childDir = testUtils.createTempDir("child");
+		try (Git child = Git.init().setDirectory(childDir).call()) {
+			child.commit().setAllowEmpty(true).setMessage("child commit")
+					.call();
+		}
+		testRepository.createInitialCommit("first commit\n");
+		try (Git git = Git.wrap(repository)) {
+			git.submoduleAdd().setPath("sub")
+					.setURI(childDir.toURI().toString()).call().close();
+			git.commit().setMessage("add submodule").call();
+		}
+		File subGitDir;
+		try (Repository sub = SubmoduleWalk.getSubmoduleRepository(repository,
+				"sub")) {
+			subGitDir = sub.getDirectory();
+		}
+		Repository submodule = RepositoryCache.INSTANCE
+				.lookupRepository(subGitDir);
+		try (Git sub = Git.wrap(submodule)) {
+			entry = new IndexDiffCacheEntry2(repository);
+			TestUtils.waitForJobs(MAX_WAIT_TIME,
+					JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+			AtomicInteger notifications = new AtomicInteger();
+			IndexDiffCache.INSTANCE.getIndexDiffCacheEntry(submodule)
+					.addIndexDiffChangedListener(
+							(repo, data) -> notifications.incrementAndGet());
+
+			// The first notification seen by the parent may update it
+			createBranchAndWait(sub, "first");
+			cleanEntryFlags();
+			notifications.set(0);
+
+			// Submodule HEAD and status unchanged: parent not updated
+			createBranchAndWait(sub, "second");
+			assertTrue(notifications.get() > 0);
+			assertFalse(entry.updateScheduled);
+			assertFalse(entry.reloadScheduled);
+
+			// Submodule HEAD moved: parent updated
+			sub.commit().setAllowEmpty(true).setMessage("moved").call();
+			TestUtils.waitForJobs(MAX_WAIT_TIME,
+					JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+			assertTrue(entry.updateScheduled);
+		} finally {
+			IndexDiffCache.INSTANCE.remove(subGitDir);
+			// The work tree is the workspace root and outlives the test
+			FileUtils.delete(new File(repository.getWorkTree(), "sub"),
+					FileUtils.RECURSIVE | FileUtils.RETRY);
+			FileUtils.delete(new File(repository.getWorkTree(),
+					Constants.DOT_GIT_MODULES));
+			testUtils.deleteTempDirs();
+		}
+	}
+
+	private static void createBranchAndWait(Git git, String name)
+			throws Exception {
+		git.branchCreate().setName(name).call();
+		// Ref changes are reported on the next scan of the refs
+		git.getRepository().getRefDatabase().getRefs();
+		TestUtils.waitForJobs(MAX_WAIT_TIME,
+				JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+	}
+
+	@Test
 	public void testProjectDeletion() throws Exception {
 		prepareCacheEntry();
 
@@ -145,7 +247,7 @@ public class IndexDiffCacheEntryTest extends GitTestCase {
 		testRepository.createInitialCommit("first commit\n");
 		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
 
-		// RefsChangedEvent causes always full update
+		// first commit: no previous HEAD to compare with, so full update
 		assertTrue(entry.reloadScheduled);
 		// single "dummy" file from commit
 		assertTrue(entry.updateScheduled);
