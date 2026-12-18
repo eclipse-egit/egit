@@ -16,6 +16,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -39,6 +40,7 @@ import org.eclipse.egit.core.JobFamilies;
 import org.eclipse.egit.core.test.GitTestCase;
 import org.eclipse.egit.core.test.TestRepository;
 import org.eclipse.egit.core.test.TestUtils;
+import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.util.FileUtils;
@@ -104,6 +106,38 @@ public class IndexDiffCacheEntryTest extends GitTestCase {
 	}
 
 	@Test
+	public void testRefsChangedWithoutFullReload() throws Exception {
+		prepareCacheEntry();
+		testRepository.createInitialCommit("first commit\n");
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		cleanEntryFlags();
+
+		// HEAD unchanged: neither reload nor update
+		testRepository.createBranch(Constants.R_HEADS + Constants.MASTER,
+				Constants.R_HEADS + "other");
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		assertFalse(entry.reloadScheduled);
+		assertFalse(entry.updateScheduled);
+
+		// HEAD moved: only the paths changed by the commit are updated
+		File file = new File(repository.getWorkTree(), "outside");
+		Files.writeString(file.toPath(), "content\n");
+		try (Git git = Git.wrap(repository)) {
+			git.add().addFilepattern("outside").call();
+			TestUtils.waitForJobs(MAX_WAIT_TIME,
+					JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+			assertTrue(entry.getIndexDiff().getAdded().contains("outside"));
+			cleanEntryFlags();
+			git.commit().setMessage("second commit").call();
+		}
+		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
+		assertFalse(entry.reloadScheduled);
+		assertTrue(entry.updateScheduled);
+		assertFalse(entry.getIndexDiff().getAdded().contains("outside"));
+		assertFalse(entry.getIndexDiff().getUntracked().contains("outside"));
+	}
+
+	@Test
 	public void testProjectDeletion() throws Exception {
 		prepareCacheEntry();
 
@@ -145,7 +179,7 @@ public class IndexDiffCacheEntryTest extends GitTestCase {
 		testRepository.createInitialCommit("first commit\n");
 		TestUtils.waitForJobs(MAX_WAIT_TIME, JobFamilies.INDEX_DIFF_CACHE_UPDATE);
 
-		// RefsChangedEvent causes always full update
+		// first commit: no previous HEAD to compare with, so full update
 		assertTrue(entry.reloadScheduled);
 		// single "dummy" file from commit
 		assertTrue(entry.updateScheduled);
