@@ -782,8 +782,8 @@ public class IndexDiffCacheEntry {
 					.createInitialIterator(repository);
 			if (iterator == null)
 				return null; // workspace is closed
-			IndexDiff diffForChangedResources = new IndexDiff(repository,
-					head, iterator);
+			IndexDiff diffForChangedResources = new CachedSubmoduleIndexDiff(
+					repository, head, iterator);
 			diffForChangedResources.setFilter(
 					PathFilterGroup.createFromStrings(treeFilterPaths));
 			diffForChangedResources.diff(jgitMonitor, 0, 0, jobName,
@@ -840,7 +840,8 @@ public class IndexDiffCacheEntry {
 			if (iterator == null)
 				return null; // workspace is closed
 			ObjectId head = resolveHead(repository);
-			IndexDiff newDiff = new IndexDiff(repository, head, iterator);
+			IndexDiff newDiff = new CachedSubmoduleIndexDiff(repository, head,
+					iterator);
 			newDiff.diff(jgitMonitor, 0, 0, jobName,
 					() -> RepositoryCache.INSTANCE.getBuilder(true, true));
 			headCommit = head;
