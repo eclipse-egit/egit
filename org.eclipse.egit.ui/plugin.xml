@@ -1274,6 +1274,12 @@
       </command>
       <command
             categoryId="org.eclipse.egit.ui.commandCategory"
+            defaultHandler="org.eclipse.egit.ui.internal.commands.shared.PushToPullRequestCommand:GITHUB"
+            id="org.eclipse.egit.ui.PushToGitHubPR"
+            name="%PushToGitHubCommand.name">
+      </command>
+      <command
+            categoryId="org.eclipse.egit.ui.commandCategory"
             id="org.eclipse.egit.ui.team.GarbageCollect"
             name="%GarbageCollectCommand.label">
       </command>
@@ -5201,6 +5207,29 @@
             </visibleWhen>
          </command>
          <command
+               commandId="org.eclipse.egit.ui.PushToGitHubPR"
+               label="%PushToGitHubCommand.label"
+               style="push">
+            <visibleWhen
+                  checkEnabled="false">
+               <and>
+                  <count
+                        value="1">
+                  </count>
+                  <iterate>
+                     <and>
+                        <instanceof
+                              value="org.eclipse.egit.ui.internal.repository.tree.RepositoryNode">
+                        </instanceof>
+                        <test
+                              property="GitRepository.canPushToGitHubPullRequest">
+                        </test>
+                     </and>
+                  </iterate>
+               </and>
+            </visibleWhen>
+         </command>
+         <command
                commandId="org.eclipse.egit.ui.FetchGerritChange"
                label="%FetchFromGerritCommand.label"
                style="push">
@@ -6324,6 +6353,18 @@
                   <test
                         property="GitSelection.projectsSingleRepository"
                         args="canPushToGerrit">
+                  </test>
+               </visibleWhen>
+            </command>
+            <command
+                  commandId="org.eclipse.egit.ui.PushToGitHubPR"
+                  label="%PushToGitHubCommand.label"
+                  style="push">
+               <visibleWhen
+                     checkEnabled="false">
+                  <test
+                        property="GitSelection.projectsSingleRepository"
+                        args="canPushToGitHubPullRequest">
                   </test>
                </visibleWhen>
             </command>
@@ -7711,6 +7752,10 @@
             icon="icons/obj16/gerrit_push.svg">
       </image>
       <image
+            commandId="org.eclipse.egit.ui.PushToGitHubPR"
+            icon="icons/obj16/push.svg">
+      </image>
+      <image
             commandId="org.eclipse.egit.ui.RepositoriesViewConfigureGerritRemote"
             icon="icons/obj16/gerrit_obj.svg">
       </image>
@@ -7773,14 +7818,14 @@
             class="org.eclipse.egit.ui.internal.repository.tree.RepositoriesViewPropertyTester"
             id="org.eclipse.egit.ui.RepositoryTester"
             namespace="GitRepository"
-            properties="isBare,isSafe,canCheckout,canCommit,canAmend,canResetHead,canStash,isRefCheckedOut,isLocalBranch,fetchExists,pushExists,canMerge,canAbortRebase,canContinueRebase,isSubmodule,containsHead,hasGitHubConfiguration,hasGitLabConfiguration,hasGiteaConfiguration,hasGerritConfiguration,canFetchFromGerrit,canPushToGerrit,canEnableLfs,isCommit"
+            properties="isBare,isSafe,canCheckout,canCommit,canAmend,canResetHead,canStash,isRefCheckedOut,isLocalBranch,fetchExists,pushExists,canMerge,canAbortRebase,canContinueRebase,isSubmodule,containsHead,hasGitHubConfiguration,hasGitLabConfiguration,hasGiteaConfiguration,hasGerritConfiguration,canFetchFromGerrit,canPushToGerrit,canPushToGitHubPullRequest,canEnableLfs,isCommit"
             type="org.eclipse.egit.ui.internal.repository.tree.RepositoryTreeNode">
       </propertyTester>
       <propertyTester
             class="org.eclipse.egit.ui.internal.ResourcePropertyTester"
             id="org.eclipse.egit.ui.ResourceTester"
             namespace="GitResource"
-            properties="isShared,isContainer,isSafe,canCheckout,canCommit,canAmend,canResetHead,canAbortRebase,canContinueRebase,hasGitHubConfiguration,hasGitLabConfiguration,hasGiteaConfiguration,hasGerritConfiguration,canFetchFromGerrit,canPushToGerrit"
+            properties="isShared,isContainer,isSafe,canCheckout,canCommit,canAmend,canResetHead,canAbortRebase,canContinueRebase,hasGitHubConfiguration,hasGitLabConfiguration,hasGiteaConfiguration,hasGerritConfiguration,canFetchFromGerrit,canPushToGerrit,canPushToGitHubPullRequest"
             type="org.eclipse.core.resources.IResource">
       </propertyTester>
       <propertyTester
