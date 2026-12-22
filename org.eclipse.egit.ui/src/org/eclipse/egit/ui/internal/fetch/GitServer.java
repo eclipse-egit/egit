@@ -12,6 +12,7 @@ package org.eclipse.egit.ui.internal.fetch;
 
 import org.eclipse.egit.core.internal.hosts.GitHosts.ServerType;
 import org.eclipse.egit.ui.internal.UIText;
+import org.eclipse.jgit.annotations.NonNull;
 
 /**
  * A {@link GitServer} encapsulates some UI labels for a {@link ServerType}.
@@ -157,9 +158,9 @@ public enum GitServer {
 	};
 
 
-	private final ServerType serverType;
+	private final @NonNull ServerType serverType;
 
-	private GitServer(ServerType serverType) {
+	private GitServer(@NonNull ServerType serverType) {
 		this.serverType = serverType;
 	}
 
@@ -168,7 +169,7 @@ public enum GitServer {
 	 *
 	 * @return the {@link ServerType}
 	 */
-	public ServerType getType() {
+	public @NonNull ServerType getType() {
 		return serverType;
 	}
 
