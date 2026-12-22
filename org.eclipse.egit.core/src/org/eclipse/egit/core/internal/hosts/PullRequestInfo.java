@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.egit.core.Activator;
@@ -36,6 +37,7 @@ import org.eclipse.jgit.annotations.NonNull;
 import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.URIish;
@@ -62,14 +64,30 @@ public final class PullRequestInfo {
 	private static final Pattern SEGMENT = Pattern
 			.compile("[A-Za-z0-9._-]+"); //$NON-NLS-1$
 
+	// Web URL of a GitHub or Gitea pull request or a GitLab merge request;
+	// group 1 is the repository's URL.
+	private static final Pattern CHANGE_URL = Pattern.compile(
+			"(https?://[^/?#]+/[^?#]+?)(?:/-)?/(?:pull|pulls|merge_requests)/\\d+(?:[/?#].*)?"); //$NON-NLS-1$
+
 	private final @NonNull String sourceBranch;
 
 	private final @NonNull List<URIish> sourceRepositories;
 
+	private final @Nullable ObjectId sourceCommit;
+
+	private final @Nullable Boolean maintainerCanModify;
+
+	private final boolean open;
+
 	private PullRequestInfo(@NonNull String sourceBranch,
-			@NonNull List<URIish> sourceRepositories) {
+			@NonNull List<URIish> sourceRepositories,
+			@Nullable ObjectId sourceCommit,
+			@Nullable Boolean maintainerCanModify, boolean open) {
 		this.sourceBranch = sourceBranch;
 		this.sourceRepositories = sourceRepositories;
+		this.sourceCommit = sourceCommit;
+		this.maintainerCanModify = maintainerCanModify;
+		this.open = open;
 	}
 
 	/**
@@ -79,6 +97,77 @@ public final class PullRequestInfo {
 	 */
 	public @NonNull String getSourceBranch() {
 		return sourceBranch;
+	}
+
+	/**
+	 * Retrieves the commit the source branch pointed to when the host
+	 * answered.
+	 *
+	 * @return the commit ID, or {@code null} if the host did not report it
+	 */
+	public @Nullable ObjectId getSourceCommit() {
+		return sourceCommit;
+	}
+
+	/**
+	 * Tells whether maintainers of the target repository may push to the
+	 * source branch in a fork. Meaningless if {@link #isFromRepository(URIish)}.
+	 *
+	 * @return the flag, or {@code null} if the host did not report it
+	 */
+	public @Nullable Boolean getMaintainerCanModify() {
+		return maintainerCanModify;
+	}
+
+	/**
+	 * Tells whether the pull request is still open.
+	 *
+	 * @return {@code true} if it is open, {@code false} if it is closed or
+	 *         merged or the host did not report its state
+	 */
+	public boolean isOpen() {
+		return open;
+	}
+
+	/**
+	 * Selects the URI of the repository the pull request was created from
+	 * that uses the same kind of transport as the given URI, so that the same
+	 * credentials or keys apply.
+	 *
+	 * @param like
+	 *            URI of the repository the pull request targets
+	 * @return the URI, or {@code null} if the host reported no source
+	 *         repository
+	 */
+	public @Nullable URIish getSourceRepository(@NonNull URIish like) {
+		if (sourceRepositories.isEmpty()) {
+			return null;
+		}
+		boolean http = isHttp(like);
+		for (URIish uri : sourceRepositories) {
+			if (isHttp(uri) == http) {
+				return uri;
+			}
+		}
+		return sourceRepositories.get(0);
+	}
+
+	/**
+	 * Tells whether the pull request was created from a branch of the given
+	 * repository rather than from a fork of it.
+	 *
+	 * @param repository
+	 *            URI of the repository the pull request targets
+	 * @return whether the source repository is that repository
+	 */
+	public boolean isFromRepository(@NonNull URIish repository) {
+		return sourceRepositories.stream()
+				.anyMatch(uri -> isSameRepository(uri, repository));
+	}
+
+	private static boolean isHttp(URIish uri) {
+		String scheme = uri.getScheme();
+		return "http".equals(scheme) || "https".equals(scheme); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	/**
@@ -112,6 +201,31 @@ public final class PullRequestInfo {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Tells whether a pull request given as web URL belongs to the repository
+	 * of a remote. Input that is no such URL, like a plain number, refers to
+	 * the remote's repository anyway.
+	 *
+	 * @param input
+	 *            what the user entered to identify a pull request
+	 * @param remote
+	 *            URI of the remote repository the pull request is looked up in
+	 * @return {@code false} if {@code input} is the URL of a pull request in
+	 *         another repository, {@code true} otherwise
+	 */
+	public static boolean isForRepository(@NonNull String input,
+			@NonNull URIish remote) {
+		Matcher matcher = CHANGE_URL.matcher(input.trim());
+		if (!matcher.matches()) {
+			return true;
+		}
+		try {
+			return isSameRepository(new URIish(matcher.group(1)), remote);
+		} catch (URISyntaxException e) {
+			return false;
+		}
 	}
 
 	/**
@@ -302,11 +416,24 @@ public final class PullRequestInfo {
 				}
 			}
 		}
+		String sha = getString(parsed, server.sourceCommitPath());
+		ObjectId commit = sha != null && ObjectId.isId(sha)
+				? ObjectId.fromString(sha)
+				: null;
+		JsonElement canModify = get(parsed, server.maintainerCanModifyPath());
+		Boolean maintainerCanModify = canModify != null
+				&& canModify.isJsonPrimitive()
+				&& canModify.getAsJsonPrimitive().isBoolean()
+						? Boolean.valueOf(canModify.getAsBoolean())
+						: null;
+		boolean open = server.openState()
+				.equals(getString(parsed, "state")); //$NON-NLS-1$
 		return new PullRequestInfo(branch,
-				Collections.unmodifiableList(repositories));
+				Collections.unmodifiableList(repositories), commit,
+				maintainerCanModify, open);
 	}
 
-	private static String getString(JsonElement json, String... path) {
+	private static JsonElement get(JsonElement json, String... path) {
 		JsonElement current = json;
 		for (String key : path) {
 			if (current == null || !current.isJsonObject()) {
@@ -314,6 +441,11 @@ public final class PullRequestInfo {
 			}
 			current = ((JsonObject) current).get(key);
 		}
+		return current;
+	}
+
+	private static String getString(JsonElement json, String... path) {
+		JsonElement current = get(json, path);
 		if (current != null && current.isJsonPrimitive()
 				&& current.getAsJsonPrimitive().isString()) {
 			return current.getAsString();

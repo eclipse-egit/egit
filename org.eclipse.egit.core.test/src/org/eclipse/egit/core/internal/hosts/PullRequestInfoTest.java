@@ -20,6 +20,7 @@ import java.net.URISyntaxException;
 
 import org.eclipse.egit.core.internal.hosts.GitHosts.ServerType;
 import org.eclipse.jgit.lib.Config;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.transport.URIish;
 import org.junit.Test;
 
@@ -206,6 +207,113 @@ public class PullRequestInfoTest {
 		config.fromText("[remote \"origin\"]\n"
 				+ "\turl = https://github.com/eclipse-egit/egit.git\n");
 		assertNull(info.findSourceRemote(config));
+	}
+
+	@Test
+	public void githubPushData() throws Exception {
+		PullRequestInfo info = PullRequestInfo.fromJson(ServerType.GITHUB,
+				"{\"state\": \"open\", \"maintainer_can_modify\": true,"
+						+ "\"head\": {\"ref\": \"topic\","
+						+ "\"sha\": \"0123456789abcdef0123456789abcdef01234567\","
+						+ "\"repo\": {"
+						+ "\"clone_url\": \"https://github.com/fork/egit.git\","
+						+ "\"ssh_url\": \"git@github.com:fork/egit.git\"}}}");
+		assertNotNull(info);
+		assertTrue(info.isOpen());
+		assertEquals(Boolean.TRUE, info.getMaintainerCanModify());
+		assertEquals(
+				ObjectId.fromString("0123456789abcdef0123456789abcdef01234567"),
+				info.getSourceCommit());
+		assertEquals(new URIish("https://github.com/fork/egit.git"),
+				info.getSourceRepository(
+						new URIish("https://github.com/eclipse-egit/egit")));
+		assertEquals(new URIish("git@github.com:fork/egit.git"),
+				info.getSourceRepository(
+						new URIish("git@github.com:eclipse-egit/egit.git")));
+	}
+
+	@Test
+	public void githubClosedWithoutMaintainerEdits() {
+		PullRequestInfo info = PullRequestInfo.fromJson(ServerType.GITHUB,
+				"{\"state\": \"closed\", \"maintainer_can_modify\": false,"
+						+ "\"head\": {\"ref\": \"topic\", \"sha\": \"nope\"}}");
+		assertNotNull(info);
+		assertFalse(info.isOpen());
+		assertEquals(Boolean.FALSE, info.getMaintainerCanModify());
+		assertNull(info.getSourceCommit());
+	}
+
+	@Test
+	public void giteaAndGitlabPushData() {
+		PullRequestInfo gitea = PullRequestInfo.fromJson(ServerType.GITEA,
+				"{\"state\": \"open\", \"allow_maintainer_edit\": true,"
+						+ "\"head\": {\"ref\": \"topic\"}}");
+		assertNotNull(gitea);
+		assertTrue(gitea.isOpen());
+		assertEquals(Boolean.TRUE, gitea.getMaintainerCanModify());
+		PullRequestInfo gitlab = PullRequestInfo.fromJson(ServerType.GITLAB,
+				"{\"state\": \"opened\", \"source_branch\": \"topic\","
+						+ "\"sha\": \"0123456789abcdef0123456789abcdef01234567\"}");
+		assertNotNull(gitlab);
+		assertTrue(gitlab.isOpen());
+		assertNull(gitlab.getMaintainerCanModify());
+		assertNotNull(gitlab.getSourceCommit());
+	}
+
+	@Test
+	public void sameRepositoryPullRequest() throws Exception {
+		// For a pull request from a branch of the target repository itself,
+		// GitHub reports "maintainer_can_modify": false although maintainers
+		// can push there.
+		PullRequestInfo info = PullRequestInfo.fromJson(ServerType.GITHUB,
+				"{\"state\": \"open\", \"maintainer_can_modify\": false,"
+						+ "\"head\": {\"ref\": \"topic\", \"repo\": {"
+						+ "\"clone_url\": \"https://github.com/eclipse-egit/egit.git\","
+						+ "\"ssh_url\": \"git@github.com:eclipse-egit/egit.git\"}}}");
+		assertNotNull(info);
+		assertEquals(Boolean.FALSE, info.getMaintainerCanModify());
+		assertTrue(info.isFromRepository(
+				new URIish("ssh://git@github.com/Eclipse-EGit/egit")));
+		assertFalse(info.isFromRepository(
+				new URIish("https://github.com/fork/egit.git")));
+	}
+
+	@Test
+	public void changeUrlMustBelongToRemote() throws Exception {
+		URIish ssh = new URIish("git@github.com:eclipse-egit/egit.git");
+		URIish https = new URIish("https://github.com/Eclipse-EGit/egit");
+		String own = "https://github.com/eclipse-egit/egit/pull/42/files";
+		String other = "https://github.com/eclipse-jgit/jgit/pull/42";
+		assertTrue(PullRequestInfo.isForRepository(own, ssh));
+		assertTrue(PullRequestInfo.isForRepository(own, https));
+		assertFalse(PullRequestInfo.isForRepository(other, ssh));
+		assertFalse(PullRequestInfo.isForRepository(
+				"https://ghe.example.com/eclipse-egit/egit/pull/42", ssh));
+		// Not a URL: the number refers to the remote's repository
+		assertTrue(PullRequestInfo.isForRepository("42", ssh));
+		assertTrue(PullRequestInfo.isForRepository("refs/pull/42/head", ssh));
+	}
+
+	@Test
+	public void gitlabAndGiteaChangeUrls() throws Exception {
+		assertTrue(PullRequestInfo.isForRepository(
+				"https://gitlab.com/group/sub/repo/-/merge_requests/3",
+				new URIish("https://gitlab.com/group/sub/repo.git")));
+		assertFalse(PullRequestInfo.isForRepository(
+				"https://gitlab.com/group/other/-/merge_requests/3",
+				new URIish("https://gitlab.com/group/sub/repo.git")));
+		assertTrue(PullRequestInfo.isForRepository(
+				"https://gitea.com/owner/repo/pulls/12",
+				new URIish("ssh://git@gitea.com/owner/repo")));
+	}
+
+	@Test
+	public void deletedForkHasNoSourceRepository() throws Exception {
+		PullRequestInfo info = PullRequestInfo.fromJson(ServerType.GITHUB,
+				"{\"head\": {\"ref\": \"topic\", \"repo\": null}}");
+		assertNotNull(info);
+		assertNull(info.getSourceRepository(
+				new URIish("https://github.com/eclipse-egit/egit")));
 	}
 
 	@Test
