@@ -853,6 +853,12 @@ public class UIText extends NLS {
 	public static String GitServersPreferencePage_PatternTooltip;
 
 	/** */
+	public static String GitServersPreferencePage_PushToPullRequestLabel;
+
+	/** */
+	public static String GitServersPreferencePage_PushToPullRequestTooltip;
+
+	/** */
 	public static String GitServersPreferencePage_RemoveLabel;
 
 	/** */
@@ -3165,6 +3171,63 @@ public class UIText extends NLS {
 
 	/** */
 	public static String PushToGerritWizard_Title;
+
+	/** */
+	public static String PushToPullRequestPage_ForceLabel;
+
+	/** */
+	public static String PushToPullRequestPage_ForceTooltip;
+
+	/** */
+	public static String PushToPullRequestPage_InvalidChangeMessage;
+
+	/** */
+	public static String PushToPullRequestPage_LookingUp;
+
+	/** */
+	public static String PushToPullRequestPage_LookupJob;
+
+	/** */
+	public static String PushToPullRequestPage_Message;
+
+	/** */
+	public static String PushToPullRequestPage_MissingUriMessage;
+
+	/** */
+	public static String PushToPullRequestPage_NoHeadMessage;
+
+	/** */
+	public static String PushToPullRequestPage_NoMaintainerEditsWarning;
+
+	/** */
+	public static String PushToPullRequestPage_NoSourceRepositoryMessage;
+
+	/** */
+	public static String PushToPullRequestPage_NotFoundMessage;
+
+	/** */
+	public static String PushToPullRequestPage_NotOpenWarning;
+
+	/** */
+	public static String PushToPullRequestPage_OtherRepositoryMessage;
+
+	/** */
+	public static String PushToPullRequestPage_ReadyMessage;
+
+	/** */
+	public static String PushToPullRequestPage_TargetLabel;
+
+	/** */
+	public static String PushToPullRequestPage_TargetText;
+
+	/** */
+	public static String PushToPullRequestPage_Title;
+
+	/** */
+	public static String PushToPullRequestPage_UriLabel;
+
+	/** */
+	public static String PushToPullRequestWizard_Title;
 
 	/** */
 	public static String FetchAction_wrongURITitle;

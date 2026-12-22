@@ -23,6 +23,7 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.egit.core.internal.gerrit.GerritUtil;
 import org.eclipse.egit.core.internal.hosts.GitHosts;
 import org.eclipse.egit.core.project.RepositoryMapping;
+import org.eclipse.egit.core.settings.GitSettings;
 import org.eclipse.egit.ui.internal.expressions.AbstractPropertyTester;
 import org.eclipse.egit.ui.internal.selection.SelectionRepositoryStateCache;
 import org.eclipse.egit.ui.internal.trace.GitTraceLocation;
@@ -122,6 +123,11 @@ public class ResourcePropertyTester extends AbstractPropertyTester {
 			if ("hasGitHubConfiguration".equals(property)) { //$NON-NLS-1$
 				return hasServerConfiguration(repository,
 						GitHosts.ServerType.GITHUB);
+			}
+			if ("canPushToGitHubPullRequest".equals(property)) { //$NON-NLS-1$
+				return GitSettings.isPushToPullRequestEnabled()
+						&& hasServerConfiguration(repository,
+								GitHosts.ServerType.GITHUB);
 			}
 			if ("hasGitLabConfiguration".equals(property)) { //$NON-NLS-1$
 				return hasServerConfiguration(repository,

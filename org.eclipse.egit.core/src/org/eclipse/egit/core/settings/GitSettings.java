@@ -61,6 +61,18 @@ public final class GitSettings {
 	}
 
 	/**
+	 * Tells whether pushing to the source branch of a pull request is offered.
+	 *
+	 * @return {@code true} if the push is offered
+	 * @since 8.1
+	 */
+	public static boolean isPushToPullRequestEnabled() {
+		return Platform.getPreferencesService().getBoolean(Activator.PLUGIN_ID,
+				GitCorePreferences.core_gitServersPushToPullRequest, false,
+				null);
+	}
+
+	/**
 	 * Retrieves the {@link Path} of the default directory where to create new
 	 * clones.
 	 *

@@ -72,6 +72,8 @@ public class GitServersPreferencePage extends PreferencePage
 
 	private Button lookupBranchName;
 
+	private Button pushToPullRequest;
+
 	/**
 	 * Creates a new {@link GitServersPreferencePage}.
 	 */
@@ -208,6 +210,15 @@ public class GitServersPreferencePage extends PreferencePage
 		lookupBranchName.setSelection(getPreferenceStore().getBoolean(
 				GitCorePreferences.core_gitServersBranchNameLookup));
 		GridDataFactory.fillDefaults().span(2, 1).applyTo(lookupBranchName);
+
+		pushToPullRequest = new Button(main, SWT.CHECK);
+		pushToPullRequest.setText(
+				UIText.GitServersPreferencePage_PushToPullRequestLabel);
+		pushToPullRequest.setToolTipText(
+				UIText.GitServersPreferencePage_PushToPullRequestTooltip);
+		pushToPullRequest.setSelection(getPreferenceStore().getBoolean(
+				GitCorePreferences.core_gitServersPushToPullRequest));
+		GridDataFactory.fillDefaults().span(2, 1).applyTo(pushToPullRequest);
 		return main;
 	}
 
@@ -260,6 +271,9 @@ public class GitServersPreferencePage extends PreferencePage
 		getPreferenceStore().setValue(
 				GitCorePreferences.core_gitServersBranchNameLookup,
 				lookupBranchName.getSelection());
+		getPreferenceStore().setValue(
+				GitCorePreferences.core_gitServersPushToPullRequest,
+				pushToPullRequest.getSelection());
 		return super.performOk();
 	}
 

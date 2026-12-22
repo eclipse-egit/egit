@@ -136,6 +136,13 @@ public final class GitCorePreferences {
 	public static final String core_gitServersBranchNameLookup = "core_git_servers_branch_name_lookup"; //$NON-NLS-1$
 
 	/**
+	 * Whether to offer pushing to the source branch of a pull request.
+	 *
+	 * @since 8.1
+	 */
+	public static final String core_gitServersPushToPullRequest = "core_git_servers_push_to_pull_request"; //$NON-NLS-1$
+
+	/**
 	 * The size of JGit's text buffer: the amount of bytes of a file or blob
 	 * that will be examined to determine whether it is text or binary, and if
 	 * text, whether it uses CR-LF line endings.
