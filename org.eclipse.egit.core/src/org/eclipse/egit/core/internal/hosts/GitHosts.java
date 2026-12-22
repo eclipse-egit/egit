@@ -173,6 +173,21 @@ public final class GitHosts {
 			}
 
 			@Override
+			String[] sourceCommitPath() {
+				return new String[] { "sha" }; //$NON-NLS-1$
+			}
+
+			@Override
+			String[] maintainerCanModifyPath() {
+				return new String[] { "allow_collaboration" }; //$NON-NLS-1$
+			}
+
+			@Override
+			String openState() {
+				return "opened"; //$NON-NLS-1$
+			}
+
+			@Override
 			boolean usesBearerToken() {
 				return true;
 			}
@@ -191,6 +206,11 @@ public final class GitHosts {
 					return null;
 				}
 				return base + "/api/v1/repos/" + path + "/pulls/" + changeId; //$NON-NLS-1$ //$NON-NLS-2$
+			}
+
+			@Override
+			String[] maintainerCanModifyPath() {
+				return new String[] { "allow_maintainer_edit" }; //$NON-NLS-1$
 			}
 		};
 
@@ -272,6 +292,37 @@ public final class GitHosts {
 			return new String[][] {
 					{ "head", "repo", "clone_url" }, //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 					{ "head", "repo", "ssh_url" } }; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		}
+
+		/**
+		 * Retrieves the keys leading to the commit ID the source branch points
+		 * to in the REST API response for a change.
+		 *
+		 * @return the keys, outermost first
+		 */
+		String[] sourceCommitPath() {
+			return new String[] { "head", "sha" }; //$NON-NLS-1$ //$NON-NLS-2$
+		}
+
+		/**
+		 * Retrieves the keys leading to the flag telling whether maintainers of
+		 * the target repository may push to the source branch. Hosts report
+		 * {@code false} for changes from a branch of the target repository
+		 * itself, where the flag does not apply.
+		 *
+		 * @return the keys, outermost first
+		 */
+		String[] maintainerCanModifyPath() {
+			return new String[] { "maintainer_can_modify" }; //$NON-NLS-1$
+		}
+
+		/**
+		 * Retrieves the value of the "state" field of an open change.
+		 *
+		 * @return the state value
+		 */
+		String openState() {
+			return "open"; //$NON-NLS-1$
 		}
 
 		/**
