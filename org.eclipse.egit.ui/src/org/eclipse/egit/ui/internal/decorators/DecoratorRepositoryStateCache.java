@@ -21,6 +21,7 @@ import org.eclipse.egit.core.UnitOfWork;
 import org.eclipse.egit.core.internal.CoreText;
 import org.eclipse.egit.ui.internal.GitLabels;
 import org.eclipse.egit.ui.internal.RepositoryStateCache;
+import org.eclipse.jgit.lib.BranchConfig;
 import org.eclipse.jgit.lib.BranchTrackingStatus;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
@@ -44,6 +45,16 @@ public class DecoratorRepositoryStateCache extends RepositoryStateCache {
 
 	private final Set<File> branchStatesToClear = ConcurrentHashMap.newKeySet();
 
+	/** Kept when a single repository is cleared; the key tells if it is valid. */
+	private final Map<File, TrackingLabel> trackingLabels = new ConcurrentHashMap<>();
+
+	private record TrackingKey(ObjectId local, ObjectId tracking,
+			Set<ObjectId> shallowCommits) {
+	}
+
+	private record TrackingLabel(TrackingKey key, String label) {
+	}
+
 	private DecoratorRepositoryStateCache() {
 		// No public instantiation
 	}
@@ -60,6 +71,7 @@ public class DecoratorRepositoryStateCache extends RepositoryStateCache {
 		branchLabels.clear();
 		branchStateLabels.clear();
 		branchStatesToClear.clear();
+		trackingLabels.clear();
 	}
 
 	@Override
@@ -154,24 +166,49 @@ public class DecoratorRepositoryStateCache extends RepositoryStateCache {
 						if (branchName == null) {
 							return ""; //$NON-NLS-1$
 						}
-						BranchTrackingStatus status = null;
 						try {
-							status = BranchTrackingStatus.of(repository,
-									branchName);
+							return getTrackingLabel(repository, branchName);
 						} catch (IOException e) {
-							// Ignore here; return null below.
-						}
-						if (status == null) {
 							return ""; //$NON-NLS-1$
 						}
-						if (status.getAheadCount() == 0
-								&& status.getBehindCount() == 0) {
-							return ""; //$NON-NLS-1$
-						}
-						return GitLabels.formatBranchTrackingStatus(status);
-
 					});
 				});
 		return StringUtils.isEmptyOrNull(label) ? null : label;
+	}
+
+	private String getTrackingLabel(Repository repository, String branchName)
+			throws IOException {
+		TrackingKey key = getTrackingKey(repository, branchName);
+		if (key == null) {
+			return ""; //$NON-NLS-1$
+		}
+		File gitDir = repository.getDirectory();
+		TrackingLabel cached = trackingLabels.get(gitDir);
+		if (cached != null && cached.key().equals(key)) {
+			return cached.label();
+		}
+		// Counting the commits is expensive if the branches diverged a lot
+		BranchTrackingStatus status = BranchTrackingStatus.of(repository,
+				branchName);
+		String label = status == null ? "" //$NON-NLS-1$
+				: GitLabels.formatBranchTrackingStatus(status);
+		trackingLabels.put(gitDir, new TrackingLabel(key, label));
+		return label;
+	}
+
+	private static TrackingKey getTrackingKey(Repository repository,
+			String branchName) throws IOException {
+		String trackingBranch = new BranchConfig(repository.getConfig(),
+				Repository.shortenRefName(branchName)).getTrackingBranch();
+		if (trackingBranch == null) {
+			return null;
+		}
+		Ref local = repository.exactRef(branchName);
+		Ref tracking = repository.exactRef(trackingBranch);
+		if (local == null || tracking == null) {
+			return null;
+		}
+		return new TrackingKey(local.getObjectId(), tracking.getObjectId(),
+				Set.copyOf(repository.getObjectDatabase().getShallowCommits()));
 	}
 }
