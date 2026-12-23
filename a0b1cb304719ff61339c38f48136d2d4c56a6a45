@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b0151afc_5655bc9b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1037608
+      },
+      "writtenOn": "2026-12-23T19:56:06Z",
+      "side": 1,
+      "message": "Thanks a lot for providing this. That\u0027s really convenient for maintainers!\n\nI just tried it and in general it worked well. But I have a few remarks:\n\n0. Pushing via SSH is currently not really achievable through the UI.\nYou have some logic in PullRequestInfo.getSourceRepository() to select the http source remote if the upstream is a http, but there is no logic to prefer ssh if the upstream is ssh. So if the first URL is the http(s) URL, that\u0027s selected in any case.\nBut even if ssh were considered to, set-ups like mine it doesn\u0027t work:\nI have the upstream repo usually configured with a http URL and my forks use ssh and I usually operate with ssh. This way I have a simple barrier to prevent pushing directly to upstream.\nTo resolve that maybe we would need yet another option to select between the available options in the dialog or the general preferences.\nOr try both (and memorize what worked) or have another heuristic to guess what\u0027s preferred? Would it be easy to check if there are credentials for http pushes?\n\n1. I understand that the context menu entry is hidden initially since the menu for a repository already has a lot of entries. I have to admit the option to enable it is not intuitive to find. But I also don\u0027t have a better proposal.\nBut I think it would be fine to always make the command visible in the quick-search (Ctrl+3). Currently it\u0027s also hidden there if the preference is not checked.\n\n2. The text of the \u0027Target\u0027 label in the dialog does not wrap and it\u0027s easy to be longer than the default dialog width.\n3. Would it make sense to have the \u0027Push to PR\u0027 command also in the History view when right-clicking a branch?",
+      "revId": "a0b1cb304719ff61339c38f48136d2d4c56a6a45",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2c07e747_ad1aaa82",
+        "filename": "org.eclipse.egit.ui/src/org/eclipse/egit/ui/internal/push/PushToPullRequestPage.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 106,
+      "author": {
+        "id": 1037608
+      },
+      "writtenOn": "2026-12-23T19:56:06Z",
+      "side": 1,
+      "message": "The text of the \u0027Target\u0027 label in the dialog does not wrap and it\u0027s easy to be longer than the default dialog width.",
+      "revId": "a0b1cb304719ff61339c38f48136d2d4c56a6a45",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
