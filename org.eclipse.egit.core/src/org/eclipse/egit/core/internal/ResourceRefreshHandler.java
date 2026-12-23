@@ -12,6 +12,7 @@
 package org.eclipse.egit.core.internal;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,10 +48,15 @@ import org.eclipse.egit.core.internal.indexdiff.IndexDiffCacheEntry;
 import org.eclipse.egit.core.internal.job.RuleUtil;
 import org.eclipse.egit.core.internal.trace.GitTraceLocation;
 import org.eclipse.egit.core.internal.util.ResourceUtil.ContainerLocationResolver;
+import org.eclipse.egit.core.project.RepositoryMapping;
 import org.eclipse.jgit.annotations.NonNull;
 import org.eclipse.jgit.events.WorkingTreeModifiedEvent;
 import org.eclipse.jgit.events.WorkingTreeModifiedListener;
+import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.treewalk.FileTreeIterator;
+import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 
 /**
  * Refreshes parts of the workspace changed by JGit operations. This will
@@ -172,6 +178,170 @@ public class ResourceRefreshHandler implements WorkingTreeModifiedListener {
 				progress.newChild(1));
 		if (!needRefresh.isEmpty()) {
 			refreshIndex(event.getRepository(), needRefresh);
+		}
+	}
+
+	/**
+	 * Refreshes all directories of the open projects shared with the given
+	 * repository, except git-ignored ones.
+	 *
+	 * @param repository
+	 *            to refresh the projects of
+	 * @param monitor
+	 *            for progress reporting and cancellation, may be {@code null}
+	 *            if neither is desired
+	 * @throws CoreException
+	 *             if refreshing fails
+	 * @throws IOException
+	 *             if the working tree cannot be read
+	 */
+	public void refreshProjects(Repository repository,
+			IProgressMonitor monitor) throws CoreException, IOException {
+		SubMonitor progress = SubMonitor.convert(monitor, 2);
+		Set<String> projects = new HashSet<>();
+		List<String> refreshInIndex = new ArrayList<>();
+		// Directories that must not be refreshed recursively. The root contains
+		// the .git directory.
+		Set<String> shallow = new HashSet<>();
+		shallow.add(""); //$NON-NLS-1$
+		for (IProject project : RuleUtil.getProjects(repository)) {
+			if (!project.isAccessible()) {
+				continue;
+			}
+			RepositoryMapping mapping = RepositoryMapping.getMapping(project);
+			if (mapping == null || mapping.getRepository() != repository) {
+				continue;
+			}
+			String path = mapping.getRepoRelativePath(project);
+			if (path == null) {
+				continue;
+			}
+			if (!project.getLocation()
+					.append(IProjectDescription.DESCRIPTION_FILE_NAME).toFile()
+					.exists()) {
+				refreshInIndex.add(path + '/');
+				continue;
+			}
+			projects.add(path);
+			// Nested projects are refreshed on their own
+			addParents(path, shallow);
+			if (Arrays.stream(project.members())
+					.anyMatch(IResource::isLinked)) {
+				shallow.add(path);
+			}
+		}
+		if (!projects.isEmpty()) {
+			List<String> directories = collectDirectories(repository, projects,
+					shallow, refreshInIndex, progress.newChild(1));
+			IPath workTree = new Path(
+					repository.getWorkTree().getAbsolutePath());
+			// No scheduling rule needed, see refreshRepository()
+			ResourcesPlugin.getWorkspace().run(
+					(IWorkspaceRunnable) m -> refreshDirectories(workTree,
+							directories, shallow, refreshInIndex, m),
+					null, IWorkspace.AVOID_UPDATE, progress.newChild(1));
+		}
+		if (!refreshInIndex.isEmpty()) {
+			refreshIndex(repository, refreshInIndex);
+		}
+	}
+
+	// Returns the non-ignored directories of the projects, parents first, and
+	// adds those that must not be refreshed recursively to shallow.
+	private static List<String> collectDirectories(Repository repository,
+			Set<String> projects, Set<String> shallow,
+			Collection<String> outside, SubMonitor progress)
+			throws IOException {
+		List<String> directories = new ArrayList<>();
+		String project = null;
+		try (TreeWalk walk = new TreeWalk(repository)) {
+			walk.addTree(new FileTreeIterator(repository));
+			if (projects.contains("")) { //$NON-NLS-1$
+				project = ""; //$NON-NLS-1$
+				directories.add(project);
+			} else {
+				walk.setFilter(PathFilterGroup.createFromStrings(projects));
+			}
+			walk.setRecursive(false);
+			while (walk.next()) {
+				if (progress.isCanceled()) {
+					throw new OperationCanceledException();
+				}
+				if (!walk.isSubtree()) {
+					FileMode mode = walk.getFileMode(0);
+					if (mode == FileMode.GITLINK || mode == FileMode.SYMLINK) {
+						addParents(walk.getPathString(), shallow);
+					}
+					continue;
+				}
+				String path = walk.getPathString();
+				FileTreeIterator iterator = walk.getTree(0,
+						FileTreeIterator.class);
+				if (iterator == null || iterator.isEntryIgnored()) {
+					addParents(path, shallow);
+					continue;
+				}
+				if (!isBelow(path, project)) {
+					project = projects.contains(path) ? path : null;
+				}
+				if (project != null) {
+					directories.add(path);
+				} else {
+					outside.add(path + '/');
+				}
+				walk.enterSubtree();
+			}
+		}
+		return directories;
+	}
+
+	private static void refreshDirectories(IPath workTree,
+			List<String> directories, Set<String> shallow,
+			Collection<String> notInWorkspace, IProgressMonitor monitor)
+			throws CoreException {
+		SubMonitor progress = SubMonitor.convert(monitor, directories.size());
+		IWorkspaceRoot root = ResourcesPlugin.getWorkspace().getRoot();
+		ContainerLocationResolver resolver = new ContainerLocationResolver(
+				workTree);
+		String refreshed = null;
+		for (String path : directories) {
+			if (progress.isCanceled()) {
+				throw new OperationCanceledException();
+			}
+			if (isBelow(path, refreshed)) {
+				progress.worked(1);
+				continue;
+			}
+			// Look up the container only now: refreshing its parent may have
+			// created it.
+			IContainer container = getContainerForLocation(root, resolver,
+					workTree.append(path));
+			if (container == null || container.getType() == IResource.ROOT) {
+				notInWorkspace.add(path + '/');
+				progress.worked(1);
+				continue;
+			}
+			boolean recursive = !shallow.contains(path);
+			container.refreshLocal(recursive ? IResource.DEPTH_INFINITE
+					: IResource.DEPTH_ONE, progress.newChild(1));
+			if (recursive) {
+				refreshed = path;
+			}
+		}
+	}
+
+	private static boolean isBelow(String path, String parent) {
+		return parent != null && (parent.isEmpty() || path.startsWith(parent)
+				&& path.length() > parent.length()
+				&& path.charAt(parent.length()) == '/');
+	}
+
+	private static void addParents(String path, Set<String> parents) {
+		for (int i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/',
+				i - 1)) {
+			if (!parents.add(path.substring(0, i))) {
+				return;
+			}
 		}
 	}
 
