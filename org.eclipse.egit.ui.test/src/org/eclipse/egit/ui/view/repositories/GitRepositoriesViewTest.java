@@ -53,6 +53,7 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.swtbot.eclipse.finder.widgets.SWTBotView;
+import org.eclipse.swtbot.swt.finder.SWTBot;
 import org.eclipse.swtbot.swt.finder.junit.SWTBotJunit4ClassRunner;
 import org.eclipse.swtbot.swt.finder.utils.TableCollection;
 import org.eclipse.swtbot.swt.finder.waits.Conditions;
@@ -426,7 +427,20 @@ public class GitRepositoriesViewTest extends GitRepositoriesViewTestBase {
 		shell.bot().button(IDialogConstants.NEXT_LABEL).click();
 		assertWizardDialogMessage(shell.bot(),
 				" " + UIText.GitProjectsImportPage_NoProjectsMessage);
-		assertEquals(0, shell.bot().tree().getAllItems().length);
+		// The message is set while the previous page is still visible
+		SWTBot wizardBot = shell.bot();
+		bot.waitUntil(new DefaultCondition() {
+
+			@Override
+			public boolean test() throws Exception {
+				return wizardBot.tree().getAllItems().length == 0;
+			}
+
+			@Override
+			public String getFailureMessage() {
+				return "Import page should not list any projects";
+			}
+		});
 		shell.bot().button(IDialogConstants.BACK_LABEL).click();
 		// import as general
 		shell.bot().radio(UIText.GitSelectWizardPage_ImportAsGeneralButton)
