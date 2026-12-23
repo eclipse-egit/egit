@@ -110,6 +110,8 @@ import org.eclipse.ui.part.ShowInContext;
 public class CommitEditorPage extends FormPage
 		implements ISchedulingRule, IShowInSource {
 
+	private static final String CSS_CLASS = "org-eclipse-egit-ui-CommitEditorPage"; //$NON-NLS-1$
+
 	/**
 	 * Max number of branches, after that we compute "commit on branch" info
 	 * asynchronously
@@ -598,6 +600,7 @@ public class CommitEditorPage extends FormPage
 			}
 		};
 		toolkit.adapt(displayArea);
+		UIUtils.setCssClass(displayArea, CSS_CLASS);
 		GridLayoutFactory.fillDefaults().numColumns(2).applyTo(displayArea);
 
 		MultiViewerSelectionProvider.Builder builder = new MultiViewerSelectionProvider.Builder();
