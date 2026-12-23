@@ -13,6 +13,10 @@ Text.org-eclipse-egit-ui-FindToolbar-noResults {
 	background-color: #FF9696;
 }
 
+.MPart Hyperlink.org-eclipse-egit-ui-Link {
+	color: '#HYPERLINK_COLOR';
+}
+
 /*
  * Restore the background of the staged and unstaged items viewers. The light gray
  * background indicates an inactive view, but if it is active, we want these viewers

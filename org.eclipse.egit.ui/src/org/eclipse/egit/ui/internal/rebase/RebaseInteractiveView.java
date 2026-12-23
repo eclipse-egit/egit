@@ -52,6 +52,7 @@ import org.eclipse.egit.ui.internal.commands.shared.SkipRebaseCommand;
 import org.eclipse.egit.ui.internal.commit.CommitEditor;
 import org.eclipse.egit.ui.internal.commit.RepositoryCommit;
 import org.eclipse.egit.ui.internal.components.RepositoryMenuUtil.RepositoryToolbarAction;
+import org.eclipse.egit.ui.internal.components.ThemeFormColors;
 import org.eclipse.egit.ui.internal.repository.RepositoriesView;
 import org.eclipse.egit.ui.internal.repository.tree.RepositoryTreeNode;
 import org.eclipse.egit.ui.internal.selection.RepositorySelectionProvider;
@@ -276,7 +277,8 @@ public class RebaseInteractiveView extends ViewPart implements
 	@Override
 	public void createPartControl(Composite parent) {
 		GridLayoutFactory.fillDefaults().applyTo(parent);
-		final FormToolkit toolkit = new FormToolkit(parent.getDisplay());
+		final FormToolkit toolkit = new FormToolkit(
+				new ThemeFormColors(parent.getDisplay()));
 		parent.addDisposeListener(new DisposeListener() {
 
 			@Override

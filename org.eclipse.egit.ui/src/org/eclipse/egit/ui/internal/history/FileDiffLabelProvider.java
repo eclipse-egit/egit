@@ -33,13 +33,29 @@ public class FileDiffLabelProvider extends ColumnLabelProvider {
 
 	private final ResourceManager resourceManager = new LocalResourceManager(
 			JFaceResources.getResources());
-	private final Color dimmedForegroundColor;
+	private Color dimmedForegroundColor;
 
 	/**
 	 * @param dimmedForegroundRgb the color used for as foreground color for "unhighlighted" entries
 	 */
 	public FileDiffLabelProvider(RGB dimmedForegroundRgb) {
-		dimmedForegroundColor = resourceManager.createColor(dimmedForegroundRgb);
+		setDimmedForeground(dimmedForegroundRgb);
+	}
+
+	/**
+	 * Sets the foreground color of "unhighlighted" entries.
+	 *
+	 * @param rgb
+	 *            the new color
+	 * @return whether the color changed
+	 */
+	boolean setDimmedForeground(RGB rgb) {
+		if (dimmedForegroundColor != null
+				&& dimmedForegroundColor.getRGB().equals(rgb)) {
+			return false;
+		}
+		dimmedForegroundColor = resourceManager.createColor(rgb);
+		return true;
 	}
 
 	@Override
