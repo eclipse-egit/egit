@@ -252,6 +252,23 @@ public enum IndexDiffCache {
 	}
 
 	/**
+	 * Returns the cache entry of a repository without creating one.
+	 *
+	 * @param repository
+	 *            to get the entry of
+	 * @return the entry, or {@code null} if there is none
+	 */
+	@Nullable
+	IndexDiffCacheEntry getExistingIndexDiffCacheEntry(
+			@NonNull Repository repository) {
+		File gitDir = new Path(repository.getDirectory().getAbsolutePath())
+				.toFile();
+		synchronized (entries) {
+			return entries.get(gitDir);
+		}
+	}
+
+	/**
 	 * Adds a listener for IndexDiff changes. Note that only caches are
 	 * available for those repositories for which getIndexDiffCacheEntry was
 	 * called.
