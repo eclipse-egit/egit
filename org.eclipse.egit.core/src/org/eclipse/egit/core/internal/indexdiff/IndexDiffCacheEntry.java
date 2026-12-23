@@ -23,8 +23,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -69,11 +71,15 @@ import org.eclipse.jgit.events.ListenerHandle;
 import org.eclipse.jgit.events.RefsChangedListener;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.IndexDiff;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.submodule.SubmoduleWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.WorkingTreeIterator;
 import org.eclipse.jgit.treewalk.filter.InterIndexDiffFilter;
+import org.eclipse.jgit.treewalk.filter.TreeFilter;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.osgi.util.NLS;
 
@@ -112,8 +118,27 @@ public class IndexDiffCacheEntry {
 
 	private final IndexChangedListener indexChangedListener = event -> refreshIndexDelta();
 
-	private final RefsChangedListener refsChangedListener = event -> scheduleReloadJob(
-			"RefsChanged"); //$NON-NLS-1$
+	/** HEAD commit the current {@link #indexDiffData} was computed against. */
+	private volatile ObjectId headCommit;
+
+	private final Job refsChangedJob = new Job(
+			"EGit index diff refs changed") { //$NON-NLS-1$
+
+		@Override
+		protected IStatus run(IProgressMonitor monitor) {
+			return handleRefsChanged(monitor);
+		}
+
+		@Override
+		public boolean belongsTo(Object family) {
+			return JobFamilies.INDEX_DIFF_CACHE_UPDATE.equals(family)
+					|| super.belongsTo(family);
+		}
+	};
+
+	// Scheduling a job that is already waiting is a no-op, so bursts coalesce
+	private final RefsChangedListener refsChangedListener = event -> refsChangedJob
+			.schedule();
 
 	private final Set<ListenerHandle> listenerHandles = new HashSet<>();
 
@@ -123,10 +148,29 @@ public class IndexDiffCacheEntry {
 	 */
 	private final Map<Repository, String> submodules = new HashMap<>();
 
+	private record SubmoduleState(IndexDiffData data, ObjectId head) {
+	}
+
+	// A submodule notifying with the same data and HEAD again only had other
+	// refs changed, which does not affect its status in the parent
+	private final Map<Repository, SubmoduleState> submoduleStates = new ConcurrentHashMap<>();
+
 	private final IndexDiffChangedListener submoduleListener = (submodule,
 			diffData) -> {
 		String path = submodules.get(submodule);
-		if (path != null) {
+		if (path == null) {
+			return;
+		}
+		ObjectId head;
+		try {
+			head = resolveHead(submodule);
+		} catch (IOException e) {
+			head = null;
+		}
+		SubmoduleState previous = submoduleStates.put(submodule,
+				new SubmoduleState(diffData, head));
+		if (previous == null || diffData == null || previous.data() != diffData
+				|| head == null || !head.equals(previous.head())) {
 			scheduleUpdateJob(Collections.singletonList(path),
 					Collections.emptyList());
 		}
@@ -204,6 +248,7 @@ public class IndexDiffCacheEntry {
 					CoreText.IndexDiffCacheEntry_errorCalculatingIndexDelta,
 					repository), ex);
 		}
+		refsChangedJob.setSystem(true);
 		scheduleReloadJob("IndexDiffCacheEntry construction"); //$NON-NLS-1$
 		createResourceChangeListener();
 		if (!repository.isBare()) {
@@ -382,6 +427,65 @@ public class IndexDiffCacheEntry {
 					repository), ex);
 			scheduleReloadJob("Exception while calculating index delta, doing full reload instead"); //$NON-NLS-1$
 		}
+	}
+
+	/*
+	 * Updates the status after a ref change. Only a different HEAD commit
+	 * changes the status, and then only for the paths that differ between the
+	 * old and the new HEAD tree.
+	 */
+	private IStatus handleRefsChanged(IProgressMonitor monitor) {
+		Repository repository = getRepository();
+		if (repository == null) {
+			return Status.CANCEL_STATUS;
+		}
+		if (indexDiffData == null || headCommit == null || reloadJob != null
+				|| repository.isBare()) {
+			scheduleReloadJob("RefsChanged"); //$NON-NLS-1$
+			return Status.OK_STATUS;
+		}
+		lock.lock();
+		try {
+			if (!Objects.equals(headCommit, resolveHead(repository))) {
+				IndexDiffData result = calcIndexDiffDataIncremental(monitor,
+						getUpdateJobName(), repository,
+						Collections.emptyList(), Collections.emptyList());
+				if (monitor.isCanceled() || result == null) {
+					return Status.CANCEL_STATUS;
+				}
+				indexDiffData = result;
+			}
+			// Also on an unchanged HEAD: labels show branch names and tracking
+			notifyListeners(repository);
+			return Status.OK_STATUS;
+		} catch (IOException e) {
+			scheduleReloadJob("RefsChanged, cannot compare HEAD trees"); //$NON-NLS-1$
+			return Status.OK_STATUS;
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	private static Set<String> changedPaths(Repository repository,
+			ObjectId oldHead, ObjectId newHead) throws IOException {
+		Set<String> paths = new TreeSet<>();
+		try (RevWalk rw = new RevWalk(repository);
+				TreeWalk walk = new TreeWalk(repository)) {
+			walk.addTree(rw.parseCommit(oldHead).getTree());
+			walk.addTree(rw.parseCommit(newHead).getTree());
+			walk.setRecursive(true);
+			walk.setFilter(TreeFilter.ANY_DIFF);
+			while (walk.next()) {
+				paths.add(walk.getPathString());
+			}
+		}
+		return paths;
+	}
+
+	private static @Nullable ObjectId resolveHead(Repository repository)
+			throws IOException {
+		Ref head = repository.exactRef(Constants.HEAD);
+		return head == null ? null : head.getObjectId();
 	}
 
 	/**
@@ -648,10 +752,30 @@ public class IndexDiffCacheEntry {
 			// -> do full refresh instead
 			return calcIndexDiffDataFull(monitor, jobName, repository);
 
+		ObjectId head = resolveHead(repository);
+		ObjectId oldHead = headCommit;
+		Collection<String> files = filesToUpdate;
+		if (!Objects.equals(head, oldHead)) {
+			if (head == null || oldHead == null) {
+				return calcIndexDiffDataFull(monitor, jobName, repository);
+			}
+			Set<String> all = changedPaths(repository, oldHead, head);
+			all.addAll(filesToUpdate);
+			if (shouldReload(all)) {
+				return calcIndexDiffDataFull(monitor, jobName, repository);
+			}
+			files = all;
+		}
+		Collection<String> updatePaths = files;
+		if (updatePaths.isEmpty()) {
+			headCommit = head;
+			return indexDiffData;
+		}
+
 		EclipseGitProgressTransformer jgitMonitor = new EclipseGitProgressTransformer(
 				monitor);
 
-		List<String> treeFilterPaths = calcTreeFilterPaths(filesToUpdate);
+		List<String> treeFilterPaths = calcTreeFilterPaths(updatePaths);
 
 		return UnitOfWork.run(repository, () -> {
 			WorkingTreeIterator iterator = IteratorService
@@ -659,7 +783,7 @@ public class IndexDiffCacheEntry {
 			if (iterator == null)
 				return null; // workspace is closed
 			IndexDiff diffForChangedResources = new IndexDiff(repository,
-					Constants.HEAD, iterator);
+					head, iterator);
 			diffForChangedResources.setFilter(
 					PathFilterGroup.createFromStrings(treeFilterPaths));
 			diffForChangedResources.diff(jgitMonitor, 0, 0, jobName,
@@ -671,7 +795,8 @@ public class IndexDiffCacheEntry {
 				// cancel).
 				return null;
 			}
-			return new IndexDiffData(previous, filesToUpdate, resourcesToUpdate,
+			headCommit = head;
+			return new IndexDiffData(previous, updatePaths, resourcesToUpdate,
 					diffForChangedResources);
 		});
 	}
@@ -714,10 +839,11 @@ public class IndexDiffCacheEntry {
 					.createInitialIterator(repository);
 			if (iterator == null)
 				return null; // workspace is closed
-			IndexDiff newDiff = new IndexDiff(repository, Constants.HEAD,
-					iterator);
+			ObjectId head = resolveHead(repository);
+			IndexDiff newDiff = new IndexDiff(repository, head, iterator);
 			newDiff.diff(jgitMonitor, 0, 0, jobName,
 					() -> RepositoryCache.INSTANCE.getBuilder(true, true));
+			headCommit = head;
 			return new IndexDiffData(newDiff);
 		});
 	}
@@ -829,7 +955,9 @@ public class IndexDiffCacheEntry {
 			h.remove();
 		}
 		listenerHandles.clear();
+		refsChangedJob.cancel();
 		submodules.clear();
+		submoduleStates.clear();
 		if (resourceChangeListener != null) {
 			ResourcesPlugin.getWorkspace().removeResourceChangeListener(resourceChangeListener);
 		}
