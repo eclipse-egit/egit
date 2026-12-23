@@ -352,6 +352,7 @@ public class RepositoriesView extends CommonNavigator implements IShowInSource, 
 		Hyperlink addLink = toolkit.createHyperlink(optionsArea,
 				UIText.RepositoriesView_linkAdd, SWT.WRAP);
 		addLink.setForeground(linkColor);
+		UIUtils.setCssClass(addLink, UIUtils.LINK_CSS_CLASS);
 		addLink.addHyperlinkListener(new HyperlinkAdapter() {
 			@Override
 			public void linkActivated(HyperlinkEvent e) {
@@ -371,6 +372,7 @@ public class RepositoriesView extends CommonNavigator implements IShowInSource, 
 		Hyperlink cloneLink = toolkit.createHyperlink(optionsArea,
 				UIText.RepositoriesView_linkClone, SWT.WRAP);
 		cloneLink.setForeground(linkColor);
+		UIUtils.setCssClass(cloneLink, UIUtils.LINK_CSS_CLASS);
 		cloneLink.addHyperlinkListener(new HyperlinkAdapter() {
 			@Override
 			public void linkActivated(HyperlinkEvent e) {
@@ -390,6 +392,7 @@ public class RepositoriesView extends CommonNavigator implements IShowInSource, 
 		Hyperlink createLink = toolkit.createHyperlink(optionsArea,
 				UIText.RepositoriesView_linkCreate, SWT.WRAP);
 		createLink.setForeground(linkColor);
+		UIUtils.setCssClass(createLink, UIUtils.LINK_CSS_CLASS);
 		createLink.setText(UIText.RepositoriesView_linkCreate);
 		createLink.addHyperlinkListener(new HyperlinkAdapter() {
 			@Override

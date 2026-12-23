@@ -334,6 +334,7 @@ public class CommitEditorPage extends FormPage
 					.createHyperlink(parents,
 							Utils.getShortObjectId(parentCommit),
 							SWT.NONE);
+			UIUtils.setCssClass(link, UIUtils.LINK_CSS_CLASS);
 			link.addHyperlinkListener(new HyperlinkAdapter() {
 				@Override
 				public void linkActivated(HyperlinkEvent e) {
