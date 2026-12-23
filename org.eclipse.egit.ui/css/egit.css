@@ -17,6 +17,11 @@ Text.org-eclipse-egit-ui-FindToolbar-noResults {
 	color: '#HYPERLINK_COLOR';
 }
 
+/* A subclass of Composite, so the rules for Composite do not match it. */
+.MPart .org-eclipse-egit-ui-CommitEditorPage {
+	background-color: inherit;
+}
+
 /*
  * Restore the background of the staged and unstaged items viewers. The light gray
  * background indicates an inactive view, but if it is active, we want these viewers
