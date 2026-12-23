@@ -50,6 +50,7 @@ import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.MenuManager;
 import org.eclipse.jface.action.Separator;
+import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.LocalSelectionTransfer;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.ColumnViewerToolTipSupport;
@@ -79,7 +80,6 @@ import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.events.DisposeEvent;
 import org.eclipse.swt.events.DisposeListener;
-import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
@@ -160,13 +160,24 @@ public class CommitFileDiffViewer extends TableViewer {
 		setUseHashlookup(true);
 		final Table rawTable = getTable();
 
-		Color fg = rawTable.getForeground();
-		Color bg = rawTable.getBackground();
-		RGB dimmedForegroundRgb = ColorUtil.blend(fg.getRGB(), bg.getRGB(), 60);
-
 		ColumnViewerToolTipSupport.enableFor(this);
 
-		setLabelProvider(new FileDiffLabelProvider(dimmedForegroundRgb));
+		FileDiffLabelProvider labelProvider = new FileDiffLabelProvider(
+				getDimmedForeground(rawTable));
+		setLabelProvider(labelProvider);
+		// The table gets its new colors only after the theme listeners ran.
+		IPropertyChangeListener themeListener = event -> rawTable.getDisplay()
+				.asyncExec(() -> {
+					if (!rawTable.isDisposed() && labelProvider
+							.setDimmedForeground(getDimmedForeground(rawTable))) {
+						refresh();
+					}
+				});
+		PlatformUI.getWorkbench().getThemeManager()
+				.addPropertyChangeListener(themeListener);
+		rawTable.addDisposeListener(
+				event -> PlatformUI.getWorkbench().getThemeManager()
+						.removePropertyChangeListener(themeListener));
 		setContentProvider(ArrayContentProvider.getInstance());
 		setComparator(new ViewerComparator() {
 
@@ -287,6 +298,11 @@ public class CommitFileDiffViewer extends TableViewer {
 			mgr.add(copyAll);
 		});
 		menuManager = mgr;
+	}
+
+	private static RGB getDimmedForeground(Table table) {
+		return ColorUtil.blend(table.getForeground().getRGB(),
+				table.getBackground().getRGB(), 60);
 	}
 
 	/**

@@ -109,6 +109,9 @@ public class UIUtils {
 
 	private static final String CSS_CLASS_KEY = "org.eclipse.e4.ui.css.CssClassName"; //$NON-NLS-1$
 
+	/** CSS class for links that use the theme's hyperlink color. */
+	public static final String LINK_CSS_CLASS = "org-eclipse-egit-ui-Link"; //$NON-NLS-1$
+
 	private static final String CSS_DISABLED_KEY = "org.eclipse.e4.ui.css.disabled"; //$NON-NLS-1$
 
 	/** Default image descriptor for files */
