@@ -17,14 +17,11 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.eclipse.core.resources.IProject;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
@@ -35,8 +32,6 @@ import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.e4.core.services.events.IEventBroker;
 import org.eclipse.egit.core.RepositoryCache;
 import org.eclipse.egit.core.internal.ResourceRefreshHandler;
-import org.eclipse.egit.core.internal.job.RuleUtil;
-import org.eclipse.egit.core.project.RepositoryMapping;
 import org.eclipse.egit.ui.Activator;
 import org.eclipse.egit.ui.UIPreferences;
 import org.eclipse.egit.ui.internal.trace.GitTraceLocation;
@@ -44,11 +39,7 @@ import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jgit.events.IndexChangedListener;
 import org.eclipse.jgit.events.ListenerHandle;
-import org.eclipse.jgit.events.WorkingTreeModifiedEvent;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.treewalk.FileTreeIterator;
-import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -141,76 +132,12 @@ public class ExternalRepositoryScanner implements EventHandler {
 
 		private final AtomicBoolean workbenchActive;
 
-		private Collection<WorkingTreeModifiedEvent> events;
+		private Collection<Repository> changed;
 
 		private final IndexChangedListener listener = event -> {
-			if (event.isInternal()) {
-				return;
+			if (!event.isInternal() && !event.getRepository().isBare()) {
+				changed.add(event.getRepository());
 			}
-			Repository repository = event.getRepository();
-			if (repository.isBare()) {
-				return;
-			}
-			List<String> directories = new ArrayList<>();
-			for (IProject project : RuleUtil.getProjects(repository)) {
-				if (project.isAccessible()) {
-					RepositoryMapping mapping = RepositoryMapping
-							.getMapping(project);
-					if (mapping != null
-							&& repository == mapping.getRepository()) {
-						String repoRelativePath = mapping
-								.getRepoRelativePath(project);
-						if (repoRelativePath == null) {
-							continue;
-						}
-						if (GitTraceLocation.REPOSITORYCHANGESCANNER
-								.isActive()) {
-							GitTraceLocation.getTrace().trace(
-									GitTraceLocation.REPOSITORYCHANGESCANNER
-											.getLocation(),
-									"Scanning project " + project.getName()); //$NON-NLS-1$
-						}
-						try (TreeWalk w = new TreeWalk(repository)) {
-							w.addTree(new FileTreeIterator(repository));
-							if (!repoRelativePath.isEmpty()) {
-								w.setFilter(PathFilterGroup
-										.createFromStrings(repoRelativePath));
-							} else {
-								directories.add("/"); //$NON-NLS-1$
-							}
-							w.setRecursive(false);
-							while (w.next()) {
-								if (w.isSubtree()) {
-									FileTreeIterator iter = w.getTree(0,
-											FileTreeIterator.class);
-									if (iter != null
-											&& !iter.isEntryIgnored()) {
-										directories
-												.add(w.getPathString() + '/');
-										w.enterSubtree();
-									}
-								}
-							}
-						} catch (IOException e) {
-							// Ignore.
-						}
-						if (GitTraceLocation.REPOSITORYCHANGESCANNER
-								.isActive()) {
-							GitTraceLocation.getTrace().trace(
-									GitTraceLocation.REPOSITORYCHANGESCANNER
-											.getLocation(),
-									"Scanned project " + project.getName()); //$NON-NLS-1$
-						}
-					}
-				}
-			}
-			if (directories.isEmpty()) {
-				return;
-			}
-			WorkingTreeModifiedEvent evt = new WorkingTreeModifiedEvent(
-					directories, null);
-			evt.setRepository(repository);
-			events.add(evt);
 		};
 
 		public RepositoryChangeScanner(ResourceRefreshJob refresher,
@@ -259,7 +186,7 @@ public class ExternalRepositoryScanner implements EventHandler {
 			monitor.beginTask(UIText.Activator_scanningRepositories,
 					repos.length);
 			try {
-				events = new ArrayList<>();
+				changed = new LinkedHashSet<>();
 				for (Repository repo : repos) {
 					if (monitor.isCanceled()) {
 						break;
@@ -288,9 +215,9 @@ public class ExternalRepositoryScanner implements EventHandler {
 					monitor.worked(1);
 				}
 				if (!monitor.isCanceled()) {
-					refresher.trigger(events);
+					refresher.trigger(changed);
 				}
-				events.clear();
+				changed.clear();
 			} catch (IOException e) {
 				if (GitTraceLocation.REPOSITORYCHANGESCANNER.isActive()) {
 					GitTraceLocation.getTrace().trace(
@@ -339,11 +266,12 @@ public class ExternalRepositoryScanner implements EventHandler {
 	}
 
 	/**
-	 * Refreshes parts of the workspace changed by JGit operations. This will
-	 * not refresh any git-ignored resources since those are not reported in the
-	 * {@link WorkingTreeModifiedEvent}.
+	 * Refreshes the projects of repositories whose index was changed
+	 * externally. This will not refresh any git-ignored directories.
 	 */
 	private static class ResourceRefreshJob extends Job {
+
+		private final Set<File> repositoriesChanged = new LinkedHashSet<>();
 
 		public ResourceRefreshJob() {
 			super(UIText.Activator_refreshJobName);
@@ -351,85 +279,41 @@ public class ExternalRepositoryScanner implements EventHandler {
 			setSystem(true);
 		}
 
-		/**
-		 * Internal helper class to record batched accumulated results from
-		 * several {@link WorkingTreeModifiedEvent}s.
-		 */
-		private static class WorkingTreeChanges {
-
-			private final File gitDir;
-
-			private final Set<String> modified;
-
-			private final Set<String> deleted;
-
-			public WorkingTreeChanges(WorkingTreeModifiedEvent event) {
-				gitDir = event.getRepository().getDirectory();
-				modified = new HashSet<>(event.getModified());
-				deleted = new HashSet<>(event.getDeleted());
-			}
-
-			public File getGitDirectory() {
-				return gitDir;
-			}
-
-			public Set<String> getModified() {
-				return modified;
-			}
-
-			public Set<String> getDeleted() {
-				return deleted;
-			}
-
-			public boolean isEmpty() {
-				return modified.isEmpty() && deleted.isEmpty();
-			}
-
-			public WorkingTreeChanges merge(WorkingTreeModifiedEvent event) {
-				modified.removeAll(event.getDeleted());
-				deleted.removeAll(event.getModified());
-				modified.addAll(event.getModified());
-				deleted.addAll(event.getDeleted());
-				return this;
-			}
-		}
-
-		private Map<File, WorkingTreeChanges> repositoriesChanged = new LinkedHashMap<>();
-
 		@Override
 		public IStatus run(IProgressMonitor monitor) {
 			try {
-				List<WorkingTreeChanges> changes;
+				List<File> gitDirs;
 				synchronized (repositoriesChanged) {
 					if (repositoriesChanged.isEmpty()) {
 						return Status.OK_STATUS;
 					}
-					changes = new ArrayList<>(repositoriesChanged.values());
+					gitDirs = new ArrayList<>(repositoriesChanged);
 					repositoriesChanged.clear();
 				}
 
 				SubMonitor progress = SubMonitor.convert(monitor,
-						changes.size());
+						gitDirs.size());
 				try {
-					for (WorkingTreeChanges change : changes) {
+					ResourceRefreshHandler handler = new ResourceRefreshHandler();
+					for (File gitDir : gitDirs) {
 						if (progress.isCanceled()) {
 							return Status.CANCEL_STATUS;
 						}
-						ResourceRefreshHandler handler = new ResourceRefreshHandler();
 						Repository repo = RepositoryCache.INSTANCE
-								.getRepository(change.getGitDirectory());
+								.getRepository(gitDir);
 						if (repo == null || repo.isBare()) {
 							// Repo has vanished or suddenly become a bare repo?
 							// No point updating anything.
 							progress.worked(1);
 							continue;
 						}
-						WorkingTreeModifiedEvent event = new WorkingTreeModifiedEvent(
-								change.getModified(), change.getDeleted());
-						event.setRepository(repo);
-						handler.refreshRepository(event,
-								repo.getWorkTree().getAbsoluteFile(),
-								progress.newChild(1));
+						try {
+							handler.refreshProjects(repo, progress.newChild(1));
+						} catch (IOException e) {
+							// Still refresh the other repositories
+							Activator.logError(UIText.Activator_refreshFailed,
+									e);
+						}
 					}
 				} catch (OperationCanceledException oe) {
 					return Status.CANCEL_STATUS;
@@ -455,43 +339,21 @@ public class ExternalRepositoryScanner implements EventHandler {
 		}
 
 		/**
-		 * Record which projects have changes. Initiate a resource refresh job
-		 * if the user settings allow it.
+		 * Schedules a refresh of the projects of the given repositories.
 		 *
-		 * @param events
-		 *            The {@link WorkingTreeModifiedEvent}s that triggered this
-		 *            refresh
+		 * @param repositories
+		 *            whose index has changed
 		 */
-		public void trigger(Collection<WorkingTreeModifiedEvent> events) {
-			boolean haveChanges = false;
-			for (WorkingTreeModifiedEvent event : events) {
-				if (event.isEmpty()) {
-					continue;
-				}
-				Repository repo = event.getRepository();
-				if (repo == null || repo.isBare()) {
-					continue; // Should never occur
-				}
-				File gitDir = repo.getDirectory();
-				synchronized (repositoriesChanged) {
-					WorkingTreeChanges changes = repositoriesChanged
-							.get(gitDir);
-					if (changes == null) {
-						repositoriesChanged.put(gitDir,
-								new WorkingTreeChanges(event));
-					} else {
-						changes.merge(event);
-						if (changes.isEmpty()) {
-							// Actually, this cannot happen.
-							repositoriesChanged.remove(gitDir);
-						}
-					}
-				}
-				haveChanges = true;
+		public void trigger(Collection<Repository> repositories) {
+			if (repositories.isEmpty()) {
+				return;
 			}
-			if (haveChanges) {
-				schedule();
+			synchronized (repositoriesChanged) {
+				for (Repository repository : repositories) {
+					repositoriesChanged.add(repository.getDirectory());
+				}
 			}
+			schedule();
 		}
 	}
 }
