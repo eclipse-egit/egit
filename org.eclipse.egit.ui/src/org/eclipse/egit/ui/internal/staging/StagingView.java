@@ -108,6 +108,7 @@ import org.eclipse.egit.ui.internal.commit.PushSettings;
 import org.eclipse.egit.ui.internal.components.DropDownMenuAction;
 import org.eclipse.egit.ui.internal.components.PartVisibilityListener;
 import org.eclipse.egit.ui.internal.components.RepositoryMenuUtil.RepositoryToolbarAction;
+import org.eclipse.egit.ui.internal.components.ThemeFormColors;
 import org.eclipse.egit.ui.internal.decorators.ProblemLabelDecorator;
 import org.eclipse.egit.ui.internal.dialogs.CommandConfirmation;
 import org.eclipse.egit.ui.internal.dialogs.CommitMessageArea;
@@ -836,7 +837,7 @@ public class StagingView extends ViewPart
 				new RepositoryTreeNodeLabelProvider(),
 				PlatformUI.getWorkbench().getDecoratorManager());
 		titleLabelProvider.addListener(titleLabelListener);
-		toolkit = new FormToolkit(parent.getDisplay());
+		toolkit = new FormToolkit(new ThemeFormColors(parent.getDisplay()));
 		parent.addDisposeListener(new DisposeListener() {
 
 			@Override
