@@ -20,6 +20,8 @@ import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.egit.core.RepositoryCache;
 import org.eclipse.egit.core.op.CloneOperation;
+import org.eclipse.egit.ui.Activator;
+import org.eclipse.egit.ui.UIPreferences;
 import org.eclipse.egit.ui.common.EGitTestCase;
 import org.eclipse.egit.ui.common.LoginDialogTester;
 import org.eclipse.egit.ui.common.PushResultDialogTester;
@@ -54,6 +56,9 @@ public class PushTest extends EGitTestCase {
 	@Before
 	public void setup() throws Exception {
 		TestUtil.disableProxy();
+		// the test checks the push result dialog
+		Activator.getDefault().getPreferenceStore()
+				.setValue(UIPreferences.PUSH_SHOW_NOTIFICATION, false);
 		remoteRepository = new SampleTestRepository(NUMBER_RANDOM_COMMITS, true);
 		localRepoPath = new File(ResourcesPlugin.getWorkspace().getRoot()
 				.getLocation().toFile(), "test" + System.nanoTime());
