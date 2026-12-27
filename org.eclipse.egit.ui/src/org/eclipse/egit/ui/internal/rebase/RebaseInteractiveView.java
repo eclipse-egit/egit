@@ -55,7 +55,6 @@ import org.eclipse.egit.ui.internal.components.RepositoryMenuUtil.RepositoryTool
 import org.eclipse.egit.ui.internal.repository.RepositoriesView;
 import org.eclipse.egit.ui.internal.repository.tree.RepositoryTreeNode;
 import org.eclipse.egit.ui.internal.selection.RepositorySelectionProvider;
-import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.jface.action.MenuManager;
@@ -187,6 +186,8 @@ public class RebaseInteractiveView extends ViewPart implements
 
 	private IWorkbenchAction switchRepositoriesAction;
 
+	private BooleanPrefAction linkSelectionAction;
+
 	@Override
 	public void init(IViewSite site) throws PartInitException {
 		super.init(site);
@@ -252,6 +253,10 @@ public class RebaseInteractiveView extends ViewPart implements
 	public void dispose() {
 		removeListeners();
 		resources.dispose();
+		if (linkSelectionAction != null) {
+			linkSelectionAction.dispose();
+			linkSelectionAction = null;
+		}
 		if (switchRepositoriesAction != null) {
 			switchRepositoriesAction.dispose();
 			switchRepositoriesAction = null;
@@ -413,7 +418,7 @@ public class RebaseInteractiveView extends ViewPart implements
 				.isReactOnSelection();
 
 		// link with selection
-		Action linkSelectionAction = new BooleanPrefAction(
+		linkSelectionAction = new BooleanPrefAction(
 				(IPersistentPreferenceStore) Activator.getDefault()
 						.getPreferenceStore(),
 				UIPreferences.REBASE_INTERACTIVE_SYNC_SELECTION,
