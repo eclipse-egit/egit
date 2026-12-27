@@ -21,6 +21,7 @@ import org.eclipse.egit.ui.UIPreferences;
 import org.eclipse.egit.ui.common.EGitTestCase;
 import org.eclipse.egit.ui.internal.actions.BooleanPrefAction;
 import org.eclipse.egit.ui.internal.rebase.RebaseInteractiveView;
+import org.eclipse.egit.ui.internal.staging.StagingView;
 import org.eclipse.jface.action.ActionContributionItem;
 import org.eclipse.jface.action.IContributionItem;
 import org.eclipse.jface.preference.IPreferenceStore;
@@ -34,6 +35,12 @@ import org.junit.Test;
  * Tests that closed views no longer react to preference changes.
  */
 public class ViewListenerCleanupTest extends EGitTestCase {
+
+	@Test
+	public void testStagingView() throws Exception {
+		assertActionsDisposedOnClose(StagingView.VIEW_ID,
+				UIPreferences.STAGING_VIEW_SYNC_SELECTION);
+	}
 
 	@Test
 	public void testRebaseInteractiveView() throws Exception {
@@ -51,6 +58,7 @@ public class ViewListenerCleanupTest extends EGitTestCase {
 			IWorkbenchPage page = PlatformUI.getWorkbench()
 					.getActiveWorkbenchWindow().getActivePage();
 			IViewPart view = showView(page, viewId);
+			// Opening the staging view sets the default
 			oldValue[0] = store.getBoolean(preference);
 			for (IContributionItem item : view.getViewSite().getActionBars()
 					.getToolBarManager().getItems()) {
