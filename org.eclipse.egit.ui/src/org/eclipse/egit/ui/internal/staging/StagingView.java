@@ -313,6 +313,14 @@ public class StagingView extends ViewPart
 
 	private DecoratingLabelProvider titleLabelProvider;
 
+	private final ILabelProviderListener titleLabelListener = e -> {
+		if (titleNode != null && repoLabel != null && !repoLabel.isDisposed()) {
+			updateTitle(false);
+		}
+	};
+
+	private BooleanPrefAction linkSelectionAction;
+
 	private SashForm mainSashForm;
 
 	private Section stagedSection;
@@ -724,6 +732,13 @@ public class StagingView extends ViewPart
 		}
 	};
 
+	private final IPropertyChangeListener ignoreErrorsListener = event -> asyncExec(
+			() -> {
+				updateIgnoreErrorsButtonVisibility();
+				updateMessage();
+				updateCommitButtons();
+			});
+
 	private Action signedOffByAction;
 
 	private Action addChangeIdAction;
@@ -820,12 +835,7 @@ public class StagingView extends ViewPart
 		titleLabelProvider = new DecoratingLabelProvider(
 				new RepositoryTreeNodeLabelProvider(),
 				PlatformUI.getWorkbench().getDecoratorManager());
-		titleLabelProvider.addListener(e -> {
-			if (titleNode != null && repoLabel != null
-					&& !repoLabel.isDisposed()) {
-				updateTitle(false);
-			}
-		});
+		titleLabelProvider.addListener(titleLabelListener);
 		toolkit = new FormToolkit(parent.getDisplay());
 		parent.addDisposeListener(new DisposeListener() {
 
@@ -1254,22 +1264,7 @@ public class StagingView extends ViewPart
 				updateCommitButtons();
 			}
 		});
-		getPreferenceStore()
-				.addPropertyChangeListener(new IPropertyChangeListener() {
-					@Override
-					public void propertyChange(PropertyChangeEvent event) {
-						if (isDisposed()) {
-							getPreferenceStore()
-									.removePropertyChangeListener(this);
-							return;
-						}
-						asyncExec(() -> {
-							updateIgnoreErrorsButtonVisibility();
-							updateMessage();
-							updateCommitButtons();
-						});
-					}
-				});
+		getPreferenceStore().addPropertyChangeListener(ignoreErrorsListener);
 
 		GridDataFactory.fillDefaults().align(SWT.BEGINNING, SWT.BEGINNING)
 				.grab(true, true).applyTo(ignoreErrors);
@@ -2347,7 +2342,7 @@ public class StagingView extends ViewPart
 				refreshAction);
 
 		// link with selection
-		Action linkSelectionAction = new BooleanPrefAction(
+		linkSelectionAction = new BooleanPrefAction(
 				(IPersistentPreferenceStore) getPreferenceStore(),
 				UIPreferences.STAGING_VIEW_SYNC_SELECTION,
 				UIText.StagingView_LinkSelection) {
@@ -5164,6 +5159,7 @@ public class StagingView extends ViewPart
 
 		if (cacheEntry != null) {
 			cacheEntry.removeIndexDiffChangedListener(myIndexDiffListener);
+			cacheEntry = null;
 		}
 
 		if (pushSettings != null) {
@@ -5179,6 +5175,10 @@ public class StagingView extends ViewPart
 				.removePreferenceChangeListener(prefListener);
 		removeRepositoryListeners();
 
+		if (linkSelectionAction != null) {
+			linkSelectionAction.dispose();
+			linkSelectionAction = null;
+		}
 		if (switchRepositoriesAction != null) {
 			switchRepositoriesAction.dispose();
 			switchRepositoriesAction = null;
@@ -5193,15 +5193,19 @@ public class StagingView extends ViewPart
 		}
 
 		getPreferenceStore().removePropertyChangeListener(uiPrefsListener);
+		getPreferenceStore().removePropertyChangeListener(ignoreErrorsListener);
 
 		getDialogSettings().put(STORE_SORT_STATE, sortAction.isChecked());
 
 		if (titleLabelProvider != null) {
+			// dispose() does not unregister from the global decorator manager
+			titleLabelProvider.removeListener(titleLabelListener);
 			titleLabelProvider.dispose();
 			titleLabelProvider = null;
 		}
 		titleNode = null;
 		titleLabels.clear();
+		realRepository = null;
 		currentRepository = null;
 		lastSelection = null;
 		disposed = true;
