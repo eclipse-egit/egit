@@ -15,11 +15,18 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import org.eclipse.core.resources.FileInfoMatcherDescription;
@@ -31,9 +38,14 @@ import org.eclipse.core.resources.IResourceFilterDescription;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.ILogListener;
 import org.eclipse.core.runtime.IPath;
+import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Path;
+import org.eclipse.core.runtime.Status;
+import org.eclipse.egit.core.Activator;
 import org.eclipse.egit.core.RepositoryCache;
 import org.eclipse.egit.core.internal.util.ResourceUtil.ContainerLocationResolver;
 import org.eclipse.egit.core.op.ConnectProviderOperation;
@@ -410,6 +422,51 @@ public class ResourceUtilTest extends GitTestCase {
 		assertThat(outerRepository, notNullValue());
 		assertThat(outerRepository.getDirectory().getCanonicalFile(),
 				is(gitDir.getCanonicalFile()));
+	}
+
+	@Test
+	public void concurrentlyDeletedProjectIsNotLogged() throws Exception {
+		assertLogEntries(0, false);
+	}
+
+	@Test
+	public void errorOfAccessibleProjectIsLogged() throws Exception {
+		assertLogEntries(1, true);
+	}
+
+	private void assertLogEntries(int expected, boolean accessibleAfterError)
+			throws Exception {
+		CoreException error = new CoreException(
+				new Status(IStatus.ERROR, Activator.PLUGIN_ID, "test")); //$NON-NLS-1$
+		List<IStatus> logged = new ArrayList<>();
+		ILogListener listener = (status, plugin) -> {
+			if (status == error.getStatus()) {
+				logged.add(status);
+			}
+		};
+		ILog log = Activator.getDefault().getLog();
+		log.addLogListener(listener);
+		try {
+			assertFalse(ResourceUtil.isSharedWithGit(
+					failingProject(error, accessibleAfterError)));
+			assertEquals(expected, logged.size());
+			logged.clear();
+			assertNull(ResourceUtil.getGitProvider(
+					failingProject(error, accessibleAfterError)));
+			assertEquals(expected, logged.size());
+		} finally {
+			log.removeLogListener(listener);
+		}
+	}
+
+	private IProject failingProject(CoreException error,
+			boolean accessibleAfterError) throws CoreException {
+		IProject failing = mock(IProject.class);
+		when(failing.getProject()).thenReturn(failing);
+		when(Boolean.valueOf(failing.isAccessible())).thenReturn(Boolean.TRUE,
+				Boolean.valueOf(accessibleAfterError));
+		when(failing.getPersistentProperty(any())).thenThrow(error);
+		return failing;
 	}
 
 	private void connect(IProject p) throws CoreException {

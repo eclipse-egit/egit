@@ -189,8 +189,16 @@ public class ResourceUtil {
 			}
 			return isGitProvider;
 		} catch (CoreException e) {
-			Activator.getDefault().getLog().log(e.getStatus());
+			logIfAccessible(project, e);
 			return false;
+		}
+	}
+
+	private static void logIfAccessible(@NonNull IProject project,
+			CoreException e) {
+		// The project may have been deleted or closed concurrently
+		if (project.isAccessible()) {
+			Activator.getDefault().getLog().log(e.getStatus());
 		}
 	}
 
@@ -293,7 +301,7 @@ public class ResourceUtil {
 			// or not a GitProvider
 			return null;
 		} catch (CoreException e) {
-			Activator.getDefault().getLog().log(e.getStatus());
+			logIfAccessible(project, e);
 		}
 		return null;
 	}
