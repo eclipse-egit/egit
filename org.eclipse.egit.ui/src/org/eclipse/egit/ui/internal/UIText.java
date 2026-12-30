@@ -3314,6 +3314,9 @@ public class UIText extends NLS {
 	public static String AbstractFetchFromHostPage_BranchDivergedMessage;
 
 	/** */
+	public static String AbstractFetchFromHostPage_BranchAheadMessage;
+
+	/** */
 	public static String AbstractFetchFromHostPage_BranchBehindMessage;
 
 	/** */

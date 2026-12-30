@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -60,6 +61,7 @@ import org.eclipse.egit.ui.internal.dialogs.BranchEditDialog;
 import org.eclipse.egit.ui.internal.dialogs.CancelableFuture;
 import org.eclipse.egit.ui.internal.dialogs.NonBlockingWizardDialog;
 import org.eclipse.egit.ui.internal.gerrit.GerritDialogSettings;
+import org.eclipse.egit.ui.internal.merge.MergeResultDialog;
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.IDialogSettings;
@@ -77,6 +79,7 @@ import org.eclipse.jface.wizard.IWizardContainer;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.jgit.annotations.NonNull;
 import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
+import org.eclipse.jgit.api.MergeResult;
 import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -1315,10 +1318,8 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 					branch, changeNameSingular, Integer.valueOf(behind));
 			update = UIText.AbstractFetchFromHostPage_UpdateBranchButton;
 		} else {
-			message = MessageFormat.format(
-					UIText.AbstractFetchFromHostPage_BranchDivergedMessage,
-					branch, changeNameSingular, Integer.valueOf(ahead),
-					Integer.valueOf(behind));
+			message = getResetMessage(branch, changeNameSingular, ahead,
+					behind);
 			if (current) {
 				message += "\n\n" //$NON-NLS-1$
 						+ UIText.AbstractFetchFromHostPage_BranchResetCurrentMessage;
@@ -1362,6 +1363,15 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		}
 	}
 
+	static String getResetMessage(String branch, String changeName, int ahead,
+			int behind) {
+		return MessageFormat.format(
+				behind == 0 ? UIText.AbstractFetchFromHostPage_BranchAheadMessage
+						: UIText.AbstractFetchFromHostPage_BranchDivergedMessage,
+				branch, changeName, Integer.valueOf(ahead),
+				Integer.valueOf(behind));
+	}
+
 	private void updateBranch(String branch, String upstream,
 			ExistingBranchAction action, boolean doCheckout, RevCommit commit,
 			IProgressMonitor monitor) throws CoreException {
@@ -1377,10 +1387,9 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		}
 		if (current) {
 			if (action == ExistingBranchAction.FAST_FORWARD) {
-				MergeOperation merge = new MergeOperation(repository,
-						commit.name());
-				merge.setFastForwardMode(FastForwardMode.FF_ONLY);
-				merge.execute(progress.newChild(8));
+				if (!fastForward(repository, commit, progress.newChild(8))) {
+					return;
+				}
 			} else if (action == ExistingBranchAction.RESET) {
 				new ResetOperation(repository, commit.name(), ResetType.HARD)
 						.execute(progress.newChild(8));
@@ -1404,6 +1413,24 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 		if (remote.equals(upstream)) {
 			updateTrackingRef(branch, upstream, commit);
 		}
+	}
+
+	// Uncommitted changes can prevent updating the checked out branch
+	static boolean fastForward(Repository repository, RevCommit commit,
+			IProgressMonitor monitor) throws CoreException {
+		MergeOperation merge = new MergeOperation(repository, commit.name());
+		merge.setFastForwardMode(FastForwardMode.FF_ONLY);
+		merge.execute(monitor);
+		MergeResult result = Objects.requireNonNull(merge.getResult());
+		if (result.getMergeStatus().isSuccessful()) {
+			return true;
+		}
+		PlatformUI.getWorkbench().getDisplay()
+				.asyncExec(() -> MergeResultDialog.getDialog(
+						PlatformUI.getWorkbench()
+								.getModalDialogShellProvider().getShell(),
+						repository, result).open());
+		return false;
 	}
 
 	// The change is the current state of the remote branch, so record it as
