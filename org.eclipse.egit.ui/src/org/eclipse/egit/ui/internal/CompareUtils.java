@@ -1633,8 +1633,6 @@ public class CompareUtils {
 								Constants.ATTR_FILTER_TYPE_CLEAN);
 					}
 				}
-				InputStream filtered = Filtering.filter(repository, gitPath,
-						new ByteArrayInputStream(newContent), command);
 				if (streamType == null) {
 					WorkingTreeOptions workingTreeOptions = repository
 							.getConfig().get(WorkingTreeOptions.KEY);
@@ -1644,9 +1642,14 @@ public class CompareUtils {
 						streamType = EolStreamType.AUTO_LF;
 					}
 				}
-				ByteBuffer content = IO.readWholeStream(
-						EolStreamTypeUtil.wrapInputStream(filtered, streamType),
-						newContent.length);
+				ByteBuffer content;
+				try (InputStream filtered = Filtering.filter(repository,
+						gitPath, new ByteArrayInputStream(newContent),
+						command)) {
+					content = IO.readWholeStream(EolStreamTypeUtil
+							.wrapInputStream(filtered, streamType),
+							newContent.length);
+				}
 				editor.add(
 						new DirCacheEntryEditor(gitPath, repository, content));
 			}

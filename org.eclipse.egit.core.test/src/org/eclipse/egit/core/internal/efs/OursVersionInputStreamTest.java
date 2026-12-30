@@ -12,11 +12,13 @@ package org.eclipse.egit.core.internal.efs;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.Test;
 
@@ -63,6 +65,20 @@ public class OursVersionInputStreamTest {
 			b.append('a' + (i % 26));
 		}
 		return b.toString();
+	}
+
+	@Test
+	public void testCloseClosesInput() throws IOException {
+		AtomicBoolean closed = new AtomicBoolean();
+		InputStream in = new ByteArrayInputStream("a\n".getBytes(US_ASCII)) {
+			@Override
+			public void close() throws IOException {
+				closed.set(true);
+				super.close();
+			}
+		};
+		new OursVersionInputStream(in, 7, false).close();
+		assertTrue(closed.get());
 	}
 
 	@Test

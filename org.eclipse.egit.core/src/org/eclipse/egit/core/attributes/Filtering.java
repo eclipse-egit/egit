@@ -44,7 +44,8 @@ public class Filtering {
 	 *            unfiltered raw byte data
 	 * @param command
 	 *            to run to filter the stream
-	 * @return An {@link InputStream} the filtered result can be read from.
+	 * @return An {@link InputStream} the filtered result can be read from; must
+	 *         be closed to release temporary resources
 	 * @throws IOException
 	 *             if filtering fails.
 	 */
@@ -77,24 +78,34 @@ public class Filtering {
 		} catch (IOException | InterruptedException e) {
 			throw new IOException(new FilterFailedException(e, command, path));
 		}
+		TemporaryBuffer stdout = result.getStdout();
 		if (rc != 0) {
-			throw new IOException(new FilterFailedException(rc, command, path,
-					result.getStdout().toByteArray(MAX_EXCEPTION_TEXT_SIZE),
-					RawParseUtils.decode(result.getStderr()
-							.toByteArray(MAX_EXCEPTION_TEXT_SIZE))));
+			try {
+				throw new IOException(new FilterFailedException(rc, command,
+						path, stdout.toByteArray(MAX_EXCEPTION_TEXT_SIZE),
+						RawParseUtils.decode(result.getStderr()
+								.toByteArray(MAX_EXCEPTION_TEXT_SIZE))));
+			} finally {
+				stdout.destroy();
+			}
 		}
-		return result.getStdout().openInputStream();
+		return stdout.openInputStreamWithAutoDestroy();
 	}
 
 	private static InputStream runInternalFilter(Repository repository,
 			InputStream raw, String command) throws IOException {
 		LocalFile buffer = new TemporaryBuffer.LocalFile(null);
-		FilterCommand filter = FilterCommandRegistry
-				.createFilterCommand(command, repository, raw, buffer);
-		while (filter.run() != -1) {
-			// loop as long as filter.run() tells there is work to do
+		try {
+			FilterCommand filter = FilterCommandRegistry
+					.createFilterCommand(command, repository, raw, buffer);
+			while (filter.run() != -1) {
+				// loop as long as filter.run() tells there is work to do
+			}
+		} catch (IOException | RuntimeException e) {
+			buffer.destroy();
+			throw e;
 		}
-		return buffer.openInputStream();
+		return buffer.openInputStreamWithAutoDestroy();
 	}
 
 }

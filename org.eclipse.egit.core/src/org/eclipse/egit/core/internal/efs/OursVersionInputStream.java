@@ -151,7 +151,7 @@ public class OursVersionInputStream extends InputStream {
 	@Override
 	public void close() throws IOException {
 		buffer = null;
-		super.close();
+		in.close();
 	}
 
 	private void initialize() throws IOException {
