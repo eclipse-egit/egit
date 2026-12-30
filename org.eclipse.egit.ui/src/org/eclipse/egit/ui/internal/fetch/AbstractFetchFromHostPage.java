@@ -1072,10 +1072,13 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 					}
 					RevCommit commit = fetchChange(uri, spec,
 							progress.newChild(1));
+					String newBranch = existingBranch
+							? getUnusedBranchName(repository, fallback)
+							: null;
 					ExistingBranchAction action = existingBranch
 							&& commit != null
 									? askExistingBranch(textForBranch,
-											fallback, commit)
+											newBranch, commit)
 									: null;
 					boolean useFallback = action
 							== ExistingBranchAction.CREATE_FALLBACK;
@@ -1108,7 +1111,7 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 												doCheckoutNewBranch, commit,
 												innerProgress.newChild(1));
 									} else if (useFallback) {
-										createBranch(fallback, null,
+										createBranch(newBranch, null,
 												doCheckoutNewBranch, commit,
 												innerProgress.newChild(1));
 									} else {
@@ -1460,6 +1463,16 @@ public abstract class AbstractFetchFromHostPage extends WizardPage {
 			throw new CoreException(
 					Activator.createErrorStatus(e.getMessage(), e));
 		}
+	}
+
+	static String getUnusedBranchName(Repository repository, String branch)
+			throws IOException {
+		String name = branch;
+		for (int i = 2; repository
+				.exactRef(Constants.R_HEADS + name) != null; i++) {
+			name = branch + '-' + i;
+		}
+		return name;
 	}
 
 	private boolean branchExists(String branch) {

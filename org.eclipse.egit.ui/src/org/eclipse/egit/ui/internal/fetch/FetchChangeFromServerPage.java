@@ -172,7 +172,7 @@ public class FetchChangeFromServerPage extends AbstractFetchFromHostPage {
 					new BranchSuggestion(fallback, null, null, null));
 			return;
 		}
-		File worktree = findOtherWorktree(branch);
+		File worktree = findOtherWorktree(repository, branch);
 		if (worktree != null) {
 			suggestBranchName(uri, change, new BranchSuggestion(fallback, null,
 					null,
@@ -186,7 +186,7 @@ public class FetchChangeFromServerPage extends AbstractFetchFromHostPage {
 	}
 
 	// Git refuses to have one branch checked out in two worktrees
-	private File findOtherWorktree(String branch) {
+	static File findOtherWorktree(Repository repository, String branch) {
 		File common = repository.getCommonDirectory();
 		File own = repository.getDirectory();
 		String head = "ref: " + Constants.R_HEADS + branch; //$NON-NLS-1$
@@ -213,7 +213,9 @@ public class FetchChangeFromServerPage extends AbstractFetchFromHostPage {
 				}
 				String dotGit = Files.readString(
 						new File(gitDir, "gitdir").toPath()).trim(); //$NON-NLS-1$
-				return new File(dotGit).getParentFile();
+				// Relative if extensions.relativeWorktrees is set
+				return gitDir.toPath().resolve(dotGit).normalize().getParent()
+						.toFile();
 			} catch (IOException e) {
 				// Not a worktree we can read
 			}
