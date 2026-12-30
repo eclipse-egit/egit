@@ -126,7 +126,7 @@ public class PushOperation {
 			return null;
 		}
 		String defaultPushRemote = config.getString(
-				ConfigConstants.CONFIG_REMOTE_SECTION, branch,
+				ConfigConstants.CONFIG_REMOTE_SECTION, null,
 				ConfigConstants.CONFIG_KEY_PUSH_DEFAULT);
 		String remoteName = null;
 		if (!ObjectId.isId(branch)) {
