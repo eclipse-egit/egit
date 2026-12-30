@@ -178,10 +178,19 @@ public enum RepositoryCache {
 
 		private Repository inner;
 
+		/** Location of the working tree; {@code null} if bare. */
+		private final IPath workTree;
+
 		public RepositoryReference(RepositoryHandle handle, Repository delegate,
 				ReferenceQueue<RepositoryHandle> queue) {
 			super(handle, queue);
 			inner = delegate;
+			workTree = delegate.isBare() ? null
+					: new Path(delegate.getWorkTree().getAbsolutePath());
+		}
+
+		public IPath getWorkTree() {
+			return workTree;
 		}
 
 		public Repository getRepository() {
@@ -387,11 +396,8 @@ public enum RepositoryCache {
 					toRemove.add(entry.getKey());
 					continue;
 				}
-				if (repo.isBare()) {
-					continue;
-				}
-				IPath repoPath = new Path(repo.getWorkTree().getAbsolutePath());
-				if (repoPath.isPrefixOf(location)) {
+				IPath repoPath = entry.getValue().getWorkTree();
+				if (repoPath != null && repoPath.isPrefixOf(location)) {
 					if (repository == null
 							|| repoPath.segmentCount() > largestSegmentCount) {
 						if (!repo.getDirectory().exists()) {
