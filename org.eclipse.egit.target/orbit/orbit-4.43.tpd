@@ -6,7 +6,7 @@ location "https://download.eclipse.org/tools/orbit/simrel/orbit-aggregation/2027
 	aQute.libg [7.5.0.202611121014,7.5.0.202611121014]
 	bndtools.api [7.5.0.202611121014,7.5.0.202611121014]
 	com.ibm.icu [79.1.0,79.1.0]
-	com.github.mwiede.jsch [2.28.9,2.28.9]
+	com.github.mwiede.jsch [2.28.10,2.28.10]
 	com.github.weisj.jsvg [2.2.0,2.2.0]
 	com.github.weisj.jsvg.logging.slf4j [2.2.0,2.2.0]
 	jakarta.activation-api [2.1.4,2.1.4]
